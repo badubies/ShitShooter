@@ -61,7 +61,8 @@ pub fn next_air_accel(current: u16) -> u16 {
 // brings every number both sides must agree on.
 #[allow(unused_imports)]
 pub use crate::modes::{
-    Guns, Kit, MODE_CONQUEST, MODE_FFA, MODE_HILL, MODE_RACE, MODE_SNIPER, MODE_TEAMS, MODE_TRIAL, ModeSnap, ModeStats,
+    Guns, Kit, MODE_CONQUEST, MODE_FFA, MODE_GUN_RUN, MODE_HILL, MODE_RACE, MODE_SNIPER, MODE_TEAMS, MODE_TRIAL, ModeSnap,
+    ModeStats,
     conquest::{CAPTURE_CROWD, CAPTURE_TIME, CONQUEST_TICKETS, FLAG_HEIGHT, TICKET_BLEED},
     course::{RACE_END_DELAY, RACE_FINISH_GRACE},
     hill::{HILL_CONTESTED, HILL_EMPTY, HILL_HELD, HILL_RADIUS, HILL_SCORE_LIMIT},
@@ -373,6 +374,11 @@ pub enum ServerMsg {
         /// The grenade they carry this life, and start with `max` of.
         grenade: GrenadeKind,
         /// What they have this life: guns, health, how they move.
+        kit: Kit,
+    },
+    /// Sent to us alone: what we have from now on, in this same life (gun
+    /// run's next gun). Health and armor stay as they are.
+    Rearm {
         kit: Kit,
     },
     /// Somebody else fired. Sent to everyone but the shooter.

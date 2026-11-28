@@ -921,7 +921,7 @@ mod tests {
             server.handle_message(1, ClientMsg::NextMode);
             modes.push(server.settings.mode);
         }
-        assert_eq!(modes, [MODE_TEAMS, MODE_FFA, MODE_TEAMS]);
+        assert_eq!(modes, [MODE_TEAMS, MODE_GUN_RUN, MODE_FFA]);
         let mut maps = Vec::new();
         for _ in 0..5 {
             server.handle_message(1, ClientMsg::NextMap);
@@ -933,8 +933,9 @@ mod tests {
         server.handle_message(1, ClientMsg::NextMap);
         server.handle_message(1, ClientMsg::NextMap);
         assert_eq!(server.settings.map, 0);
-        server.handle_message(1, ClientMsg::NextMode);
-        server.handle_message(1, ClientMsg::NextMode);
+        for _ in 0..3 {
+            server.handle_message(1, ClientMsg::NextMode);
+        }
         assert_eq!(server.settings.mode, MODE_CONQUEST);
         server.handle_message(1, ClientMsg::NextMap);
         server.handle_message(1, ClientMsg::NextMap);

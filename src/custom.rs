@@ -726,12 +726,12 @@ mod tests {
 
     #[test]
     fn a_map_is_played_in_the_modes_it_names_or_the_ones_it_can_be() {
-        use crate::modes::{MODE_FFA, MODE_RACE, MODE_TEAMS, MODE_TRIAL};
+        use crate::modes::{MODE_FFA, MODE_GUN_RUN, MODE_RACE, MODE_TEAMS, MODE_TRIAL};
         // A course with nothing said: both racing modes.
         assert_eq!(parse(course_file().as_bytes()).unwrap().plays, [MODE_RACE, MODE_TRIAL]);
         // Somewhere to fight with nothing said: the modes that need no more.
         let arena = format!(r#"{{"format": 1, "solids": [{}], "spawns": [{{"at": [0, 0, -5], "facing": [0, -1]}}]}}"#, cube([-5.0, -1.0, -9.0], [5.0, 0.0, 0.0]));
-        assert_eq!(parse(arena.as_bytes()).unwrap().plays, [MODE_FFA, MODE_TEAMS]);
+        assert_eq!(parse(arena.as_bytes()).unwrap().plays, [MODE_FFA, MODE_TEAMS, MODE_GUN_RUN]);
         // Naming them narrows it; one this game does not know is passed over.
         let trial_only = course_file().replace(r#""format": 1,"#, r#""format": 1, "modes": ["TRIAL", "from the future"],"#);
         assert_eq!(parse(trial_only.as_bytes()).unwrap().plays, [MODE_TRIAL]);

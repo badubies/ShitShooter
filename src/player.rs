@@ -636,6 +636,21 @@ fn hide_view_model(mut view_model: Single<&mut Visibility, With<ViewModel>>) {
     **view_model = Visibility::Hidden;
 }
 
+/// The guns a life with `kit` starts with: the loadout picked in the menus,
+/// unless the mode hands out the guns.
+fn kit_guns(kit: &Kit, settings: &Settings) -> [GunSlot; 2] {
+    match &kit.guns {
+        Guns::Only(guns) if !guns.is_empty() => [guns[0], *guns.last().unwrap()],
+        _ => [settings.primary, settings.secondary],
+    }
+    .map(|gun| GunSlot::full(gun, settings.sight_for(gun)))
+}
+
+/// A kit that hands out a single gun: there is no second to switch to.
+fn one_gun(kit: &Kit) -> bool {
+    matches!(&kit.guns, Guns::Only(guns) if guns.len() < 2)
+}
+
 fn handle_net(
     mut messages: MessageReader<NetMsg>,
     time: Res<Time<Real>>,
@@ -674,7 +689,7 @@ fn handle_net(
                     alive: true,
                     unarmed: kit.guns == Guns::None,
                     knife: kit.knife,
-                    one_gun: matches!(&kit.guns, Guns::Only(guns) if guns.len() < 2),
+                    one_gun: one_gun(kit),
                     can_throw: kit.grenades,
                     moves: movement::preset(kit.moves),
                     racing,
@@ -686,19 +701,31 @@ fn handle_net(
                     health: kit.health,
                     armor: kit.armor,
                     spawn_seq: *spawn_seq,
-                    // Every life starts with the loadout picked in the menus,
-                    // unless the mode hands out the guns.
-                    guns: match &kit.guns {
-                        Guns::Only(guns) if !guns.is_empty() => [guns[0], *guns.last().unwrap()],
-                        _ => [settings.primary, settings.secondary],
-                    }
-                    .map(|gun| GunSlot::full(gun, settings.sight_for(gun))),
+                    guns: kit_guns(kit, &settings),
                     // The server says which grenade: the one in the loadout when it spawned us.
                     grenade: *kind,
                     grenades: grenade(*kind).max,
                     ..default()
                 };
                 player.teleport(Vec3::from(*pos));
+            }
+            // The same life with other guns (gun run's next): the new one
+            // comes up in hand, loaded.
+            ServerMsg::Rearm { kit } if player.alive => {
+                player.unarmed = kit.guns == Guns::None;
+                player.knife = kit.knife;
+                player.one_gun = one_gun(kit);
+                player.can_throw = kit.grenades;
+                player.guns = kit_guns(kit, &settings);
+                player.slot = 0;
+                player.last_gun = 0;
+                player.reload = 0.0;
+                player.reload_empty = false;
+                player.racking = false;
+                player.draw = player.weapon().draw;
+                if !kit.grenades {
+                    player.hand = None;
+                }
             }
             ServerMsg::Hit {
                 victim,

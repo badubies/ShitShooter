@@ -395,6 +395,11 @@ pub(crate) fn bot_loadout(range: f32, teammates: &[WeaponId], rng: &mut u64) -> 
 /// empty magazine against a gun (drawing the other beats reloading); with
 /// nobody about, to reload the other, or to go back to its first.
 pub(crate) fn bot_wants_spare(bot: &Bot, distance: Option<f32>) -> bool {
+    // Its "other" gun is the same one (a mode gave it only the one): drawing
+    // it would be a second magazine for nothing.
+    if bot.spare == bot.gun {
+        return false;
+    }
     match distance {
         Some(distance) => {
             let score = |gun: WeaponId, ammo: u32| bot_gun_fit(gun, distance) * if ammo == 0 { 0.35 } else { 1.0 };

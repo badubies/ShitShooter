@@ -69,11 +69,17 @@ impl Server {
             .filter(|(other, p)| **other != id && (!team_mode || p.team == my_team))
             .filter_map(|(_, p)| p.bot.as_ref().map(|bot| bot.primary))
             .collect();
-        let mut rng = self.rng;
-        let (primary, secondary) = bot_loadout(self.bot_range, &teammates, &mut rng);
-        self.rng = rng;
-
         let kit = (self.rules().kit)(self, id);
+        // Unless the mode hands out the guns.
+        let (primary, secondary) = match kit_guns(&kit) {
+            Some(guns) => guns,
+            None => {
+                let mut rng = self.rng;
+                let guns = bot_loadout(self.bot_range, &teammates, &mut rng);
+                self.rng = rng;
+                guns
+            }
+        };
         let Some(player) = self.players.get_mut(&id) else {
             return;
         };
@@ -99,12 +105,7 @@ impl Server {
         if let Some(bot) = &mut player.bot {
             // A fresh bot with its guns loaded, ready once the first is drawn.
             *bot = Bot::new();
-            bot.gun = primary;
-            bot.ammo = weapon(primary).magazine;
-            bot.spare = secondary;
-            bot.spare_ammo = weapon(secondary).magazine;
-            bot.primary = primary;
-            bot.cooldown = weapon(primary).draw;
+            arm_bot(bot, primary, secondary);
             player.weapon = primary;
         }
         self.broadcast(&ServerMsg::Spawn {
@@ -116,6 +117,47 @@ impl Server {
             kit,
         });
     }
+
+    /// Gives a living player what the mode says they have now, in the life
+    /// they are in: the gun taken off them, the new one drawn and loaded.
+    pub(crate) fn rearm(&mut self, id: PlayerId) {
+        if !self.players.get(&id).is_some_and(|player| player.alive) {
+            return;
+        }
+        let kit = (self.rules().kit)(self, id);
+        let Some(player) = self.players.get_mut(&id) else {
+            return;
+        };
+        player.kit = kit.clone();
+        if let Some(bot) = &mut player.bot
+            && let Some((primary, secondary)) = kit_guns(&kit)
+        {
+            arm_bot(bot, primary, secondary);
+            bot.reload = 0.0;
+            bot.burst = 0;
+            player.weapon = primary;
+        }
+        self.send(id, &ServerMsg::Rearm { kit });
+    }
+}
+
+/// The two guns a kit that hands them out gives: the same one twice, if it
+/// gives one. `None` if the player brings their own (or has none).
+fn kit_guns(kit: &Kit) -> Option<(WeaponId, WeaponId)> {
+    match &kit.guns {
+        Guns::Only(guns) => Some((*guns.first()?, *guns.last()?)),
+        _ => None,
+    }
+}
+
+/// A bot's two guns, both loaded, the first ready once it is drawn.
+fn arm_bot(bot: &mut Bot, primary: WeaponId, secondary: WeaponId) {
+    bot.gun = primary;
+    bot.ammo = weapon(primary).magazine;
+    bot.spare = secondary;
+    bot.spare_ammo = weapon(secondary).magazine;
+    bot.primary = primary;
+    bot.cooldown = weapon(primary).draw;
 }
 
 #[cfg(test)]

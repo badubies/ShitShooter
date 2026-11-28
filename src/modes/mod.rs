@@ -16,6 +16,7 @@ use crate::{
 pub mod conquest;
 pub mod course;
 pub mod ffa;
+pub mod gunrun;
 pub mod hill;
 #[cfg(feature = "client")]
 pub mod hud;
@@ -30,7 +31,12 @@ pub struct ClientPlugin;
 #[cfg(feature = "client")]
 impl bevy::app::Plugin for ClientPlugin {
     fn build(&self, app: &mut bevy::app::App) {
-        app.add_plugins((conquest::client::ConquestPlugin, course::client::RacePlugin, sniper::client::SniperPlugin));
+        app.add_plugins((
+            conquest::client::ConquestPlugin,
+            course::client::RacePlugin,
+            sniper::client::SniperPlugin,
+            gunrun::client::GunRunPlugin,
+        ));
     }
 }
 
@@ -57,6 +63,10 @@ pub const MODE_TRIAL: u8 = 5;
 /// Sniper: one player on a platform with a rifle, everybody else running for
 /// it from cover to cover. Everybody takes turns up there (see `sniper`).
 pub const MODE_SNIPER: u8 = 6;
+/// Gun run: everybody for themselves, each with one gun. Every kill trades it
+/// for the next on the match's ladder, and a kill with the last, the throwing
+/// knife, wins (see `gunrun`).
+pub const MODE_GUN_RUN: u8 = 7;
 
 /// How the players of a mode stand to each other.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -235,6 +245,8 @@ pub enum ModeSnap {
         /// The turn is over, and the next has not begun.
         between: bool,
     },
+    /// The match's guns, in the order they are fought through.
+    GunRun(Vec<WeaponId>),
 }
 
 /// A mode's own part of a player's line on the scoreboard.
@@ -325,7 +337,7 @@ pub struct BotBrief {
     pub hold: Option<(Vec3, f32)>,
 }
 
-pub static MODES: [ModeInfo; 7] = [
+pub static MODES: [ModeInfo; 8] = [
     ModeInfo {
         name: "Free for all",
         key: "ffa",
@@ -442,6 +454,23 @@ pub static MODES: [ModeInfo; 7] = [
         #[cfg(feature = "client")]
         hud: sniper::client::HUD,
     },
+    ModeInfo {
+        name: "Gun run",
+        key: "gunrun",
+        sides: Sides::Solo,
+        needs: Needs::Arena,
+        armed: true,
+        bots: true,
+        respawns: true,
+        early_respawn: true,
+        heals: true,
+        timed: true,
+        // The ladder, not the lobby, says how many kills it takes.
+        score_limit: |_| gunrun::LADDER_LEN,
+        rules: gunrun::rules::RULES,
+        #[cfg(feature = "client")]
+        hud: gunrun::client::HUD,
+    },
 ];
 
 /// How many modes there are: their ids are `0..count()`.
@@ -491,8 +520,8 @@ mod tests {
     fn the_modes_are_where_their_ids_say() {
         let at = |mode: u8| MODES[mode as usize].key;
         assert_eq!(
-            [at(MODE_FFA), at(MODE_TEAMS), at(MODE_HILL), at(MODE_CONQUEST), at(MODE_RACE), at(MODE_TRIAL), at(MODE_SNIPER)],
-            ["ffa", "teams", "hill", "conquest", "race", "trial", "sniper"]
+            [at(MODE_FFA), at(MODE_TEAMS), at(MODE_HILL), at(MODE_CONQUEST), at(MODE_RACE), at(MODE_TRIAL), at(MODE_SNIPER), at(MODE_GUN_RUN)],
+            ["ffa", "teams", "hill", "conquest", "race", "trial", "sniper", "gunrun"]
         );
         for (mode, info) in MODES.iter().enumerate() {
             assert_eq!(by_key(&info.key.to_uppercase()), Some(mode as u8));
@@ -520,5 +549,6 @@ mod tests {
         assert_eq!(score_limit(MODE_HILL, 20), hill::HILL_SCORE_LIMIT);
         assert_eq!(score_limit(MODE_CONQUEST, 20), conquest::CONQUEST_TICKETS);
         assert_eq!(score_limit(MODE_RACE, 20), 0);
+        assert_eq!(score_limit(MODE_GUN_RUN, 20), gunrun::LADDER_LEN);
     }
 }
