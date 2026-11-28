@@ -162,7 +162,7 @@ sections = [(8.0, -17.0, 17.0, 13.0, 3.0), (-6.0, -18.0, 18.0, 13.5, 6.0), (-45.
             (-86.0, -17.5, 17.0, 13.5, 7.5), (-96.0, -19.0, 19.0, 15.0, 6.0)]
 part.loft([[on_grip(x, u, v) for x, u in rounded_rect(-half, half, back, front, radius)]
            for v, back, front, half, radius in sections], DARK)
-part.band([(110.0, RECEIVER_BOTTOM + 1.0), (108.0, -70.0), (98.0, -78.0), (74.0, -80.0), (62.0, -68.0)], 5.0,
+part.band([(110.0, RECEIVER_BOTTOM + 5.0), (108.0, -70.0), (98.0, -78.0), (74.0, -80.0), (46.0, -68.0)], 5.0,
           -6.5, 6.5, RECEIVER)
 part.to_object("Grip")
 part = Part()

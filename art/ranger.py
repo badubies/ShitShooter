@@ -169,8 +169,8 @@ sections = [(6.0, -17.0, 16.0, 12.0, 3.0), (-6.0, -18.0, 17.0, 13.0, 6.0), (-45.
             (-88.0, -17.5, 16.0, 13.0, 7.5), (-98.0, -19.0, 18.0, 14.0, 6.0)]
 part.loft([[on_grip(x, u, v) for x, u in rounded_rect(-half, half, back, front, radius)]
            for v, back, front, half, radius in sections], POLYMER)
-part.band([(well[0], -24.0), (well[0], -30.0), (well[0] - 6.0, -36.0), (well[0] - 16.0, -38.0), (104.0, -38.0),
-           (98.0, -31.0)], 4.5, -6.0, 6.0, POLYMER)
+part.band([(well[0] + 2.0, -20.0), (well[0], -30.0), (well[0] - 6.0, -36.0), (well[0] - 16.0, -38.0), (104.0, -38.0),
+           (95.0, -31.0)], 4.5, -6.0, 6.0, POLYMER)
 part.to_object("Grip")
 part = Part()
 part.band([(120.0, -7.0), (119.3, -13.0), (120.1, -19.0), (122.0, -24.0), (124.8, -27.0)], 4.5, -3.0, 3.0, STEEL)

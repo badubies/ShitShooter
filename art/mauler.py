@@ -166,7 +166,7 @@ part.to_object("StockDetails")
 
 # The trigger guard and two triggers, one for each barrel.
 part = Part()
-part.band([(58.0, -18.0), (56.0, -32.0), (46.0, -40.0), (18.0, -40.0), (6.0, -26.0)], 4.5, -6.0, 6.0, SILVER)
+part.band([(58.0, -12.0), (56.0, -32.0), (46.0, -40.0), (18.0, -40.0), (8.0, -30.0), (8.0, -14.0)], 4.5, -6.0, 6.0, SILVER)
 part.to_object("TriggerGuard")
 part = Part()
 for y in (28.0, 42.0):

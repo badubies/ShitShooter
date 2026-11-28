@@ -131,7 +131,7 @@ part.prism("x", rounded_polygon([(TANG_Y, -2.0), (TANG_Y, 1.0), (SF - 4.0, 1.0),
 for i in range(3):
     y = 118.0 + i * 16.0
     part.box(-8.0, 8.0, y, y + 7.0, -17.0, -13.0, FRAME)
-part.band([(86.0, -13.0), (88.0, -26.0), (82.0, -36.0), (66.0, -38.0), (50.0, -32.0), (40.0, -18.0)], 6.0, -5.5,
+part.band([(86.0, -9.0), (88.0, -26.0), (82.0, -36.0), (66.0, -38.0), (50.0, -32.0), (40.0, -18.0)], 6.0, -5.5,
           5.5, FRAME)
 part.loft([[on_grip(x, u, v) for x, u in rounded_rect(-half, half, back, front, radius)]
            for v, back, front, half, radius in GRIP_SECTIONS], FRAME)

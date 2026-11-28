@@ -168,7 +168,7 @@ part.loft([[on_grip(x, u, v) for x, u in rounded_rect(-10.5, 10.5, -MAGAZINE_HAL
            for v in (12.0, -110.0)], OLIVE, smooth=False)
 boolean(grip, part.to_object("GripWell"))
 part = Part()
-part.band([(140.0, -10.0), (138.0, -26.0), (130.0, -34.0), (104.0, -36.0), (96.0, -24.0)], 4.5, -6.0, 6.0, OLIVE)
+part.band([(140.0, -5.0), (138.0, -26.0), (130.0, -34.0), (104.0, -36.0), (88.0, -24.0)], 4.5, -6.0, 6.0, OLIVE)
 part.to_object("TriggerGuard")
 part = Part()
 part.band([(110.0, -10.0), (109.3, -16.0), (110.1, -22.0), (112.0, -27.0), (114.8, -30.0)], 4.0, -2.8, 2.8, STEEL)

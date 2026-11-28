@@ -129,7 +129,7 @@ part.to_object("StockDetails")
 
 # The trigger guard and trigger.
 part = Part()
-part.band([(60.0, -44.0), (58.0, -62.0), (50.0, -68.0), (30.0, -68.0), (22.0, -56.0)], 4.5, -6.0, 6.0, RECEIVER)
+part.band([(63.0, -34.0), (58.0, -62.0), (50.0, -68.0), (30.0, -68.0), (16.0, -58.0)], 4.5, -6.0, 6.0, RECEIVER)
 part.to_object("TriggerGuard")
 part = Part()
 part.band([(44.0, -42.0), (43.3, -48.0), (44.1, -54.0), (46.0, -58.0)], 4.5, -3.0, 3.0, STEEL)

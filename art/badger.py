@@ -162,7 +162,7 @@ for side in (-1.0, 1.0):
                for v in (-12.0, -84.0)], BAKELITE)
 part.to_object("GripPanels")
 part = Part()
-part.band([(142.0, -4.0), (140.0, -22.0), (132.0, -30.0), (106.0, -32.0), (96.0, -20.0)], 4.5, -6.0, 6.0,
+part.band([(138.0, 0.0), (138.0, -22.0), (130.0, -30.0), (104.0, -32.0), (86.0, -20.0)], 4.5, -6.0, 6.0,
           PARKERIZED)
 part.to_object("TriggerGuard")
 part = Part()
