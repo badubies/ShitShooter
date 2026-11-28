@@ -1396,10 +1396,11 @@ fn follow_camera(
     let (holder_entity, mut gun, mut gun_visibility, mut holder) = view_model.into_inner();
     holder.weapon = player.weapon_id();
     holder.sight = player.sight_id();
-    // A throwing knife has nothing to look along: aimed, it only comes in
-    // partway, held up and forward ready to throw.
-    let toward_aimed = if stats.endless() { 0.5 } else { 1.0 };
-    gun.translation = hip_position(length).lerp(aimed, player.aim * toward_aimed)
+    // A throwing knife has nothing to look along: aimed, it is raised to
+    // the side, point up, ready to throw.
+    let raised = if stats.endless() { player.aim } else { 0.0 };
+    let aimed = if stats.endless() { hip_position(length) + Vec3::new(0.05, 0.07, -0.07) } else { aimed };
+    gun.translation = hip_position(length).lerp(aimed, player.aim)
         + kick
         + Vec3::new(-0.05, 0.035, -0.03) * tipped
         + Vec3::new(0.005, 0.0, -0.018) * tug
@@ -1408,7 +1409,9 @@ fn follow_camera(
         + Vec3::new(0.0, -0.3, 0.0) * drawing;
     // Reloading, it comes up towards the middle and rolls its underside
     // towards us, so the magazine (or the loading port) is in view.
-    gun.rotation = Quat::from_rotation_x(kick_pitch + tipped * 0.1 - throw * 0.5 - hold * 0.35 - drawing * 0.9)
+    // (Raised, its flat is turned towards us.)
+    gun.rotation = Quat::from_rotation_y(1.1 * raised)
+        * Quat::from_rotation_x(kick_pitch + tipped * 0.1 - throw * 0.5 - hold * 0.35 - drawing * 0.9 + 1.4 * raised)
         * Quat::from_rotation_y(kick_yaw)
         * Quat::from_rotation_z(-tipped * 0.75 - tug * 0.12);
 
