@@ -63,8 +63,8 @@ pub struct Weapon {
     pub choke: Option<Choke>,
 }
 
-/// The kinds of gun, in the order the loadout shows them. Each has three guns,
-/// next to each other in `WEAPONS`.
+/// The kinds of gun, in the order the loadout shows them. Each has three guns
+/// (the throwing knife is a kind of its own), next to each other in `WEAPONS`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Class {
     Rifle,
@@ -74,13 +74,16 @@ pub enum Class {
     Sniper,
     Lmg,
     Pistol,
+    /// Thrown by hand, one after another for as long as you like: never
+    /// reloaded, and never runs out.
+    Thrown,
     /// The knife: always carried, not picked.
     Melee,
 }
 
 impl Class {
     /// The kinds a gun slot can hold.
-    pub const GUNS: [Class; 7] = [
+    pub const GUNS: [Class; 8] = [
         Class::Rifle,
         Class::Smg,
         Class::Shotgun,
@@ -88,6 +91,7 @@ impl Class {
         Class::Sniper,
         Class::Lmg,
         Class::Pistol,
+        Class::Thrown,
     ];
 
     /// What one of them is called.
@@ -100,6 +104,7 @@ impl Class {
             Class::Sniper => "Sniper rifle",
             Class::Lmg => "LMG",
             Class::Pistol => "Pistol",
+            Class::Thrown => "Throwing",
             Class::Melee => "Melee",
         }
     }
@@ -114,6 +119,7 @@ impl Class {
             Class::Sniper => "Snipers",
             Class::Lmg => "LMGs",
             Class::Pistol => "Pistols",
+            Class::Thrown => "Throwing",
             Class::Melee => "Melee",
         }
     }
@@ -254,8 +260,8 @@ pub fn sight_on(weapon_id: WeaponId, wanted: SightId) -> SightId {
 /// How far a knife reaches, in metres.
 pub const KNIFE_RANGE: f32 = 2.6;
 
-// The guns, three of each `Class` in the order of `Class::GUNS`, then the
-// knife. The first of each class is the gun the class started with; the
+// The guns, three of each `Class` in the order of `Class::GUNS` (one
+// throwing knife), then the knife. The first of each class is the gun the class started with; the
 // two after it are variations on it, each better at something and worse at
 // something else. Saved loadouts name guns, so a gun can move in the table
 // (see `settings::OLD_NAMES` for the names they had before). Some are only
@@ -297,18 +303,21 @@ pub const JACKAL: WeaponId = 19;
 #[allow(dead_code)]
 pub const FERRET: WeaponId = 20;
 
-pub const KNIFE: WeaponId = 21;
+// Thrown.
+pub const THROWING_KNIFE: WeaponId = 21;
+
+pub const KNIFE: WeaponId = 22;
 /// Not in the table: used only to label grenade kills.
-pub const GRENADE: WeaponId = 22;
+pub const GRENADE: WeaponId = 23;
 /// The weapons that can go in a gun slot are `0..GUN_COUNT`.
-pub const GUN_COUNT: WeaponId = 21;
+pub const GUN_COUNT: WeaponId = 22;
 
 /// How far the furthest-reaching guns are good to: as far as anybody fights.
 pub const FAR: f32 = 70.0;
 
 // Every life starts with 100 health and 25 armor (125 to get through), and
 // armor picked up takes it to 150: how many hits kill is reckoned from those.
-pub const WEAPONS: [Weapon; 22] = [
+pub const WEAPONS: [Weapon; 23] = [
     // ---------------------------------------------------------------- assault rifles
     Weapon {
         name: "Kestrel",
@@ -1042,6 +1051,45 @@ pub const WEAPONS: [Weapon; 22] = [
         }),
         choke: None,
     },
+    // ---------------------------------------------------------------- thrown
+    // Thrown one after another, never reloaded and never running out, but
+    // slowly. A head hit kills through all the armor there is, two to the
+    // body do. Each flies slowly and drops (it is drawn as a knife turning
+    // over), so a far throw is a lob; it goes where it is aimed, and aiming
+    // costs nothing but a moment.
+    Weapon {
+        name: "Throwing knife",
+        class: Class::Thrown,
+        blurb: "Endless, never reloaded, but slow: a head hit kills through any armor, two to the body do. Slow to fly, and it drops.",
+        damage: 99,
+        interval: 1.0,
+        auto: false,
+        burst: None,
+        pellets: 1,
+        // The one in hand: firing never takes it away (see `endless`).
+        magazine: 1,
+        reload: 0.0,
+        reload_per_round: false,
+        cycle: None,
+        speed: 42.0,
+        gravity: 9.0,
+        hip_spread: 0.012,
+        aim_spread: 0.0,
+        mobility: 1.1,
+        aim_rate: 16.0,
+        draw: 0.3,
+        range: (0.0, 25.0),
+        size: [0.0078, 0.029, 0.25],
+        sight_relief: 0.08,
+        kick_up: 0.0,
+        kick_side: 0.0,
+        headshot: 2.0,
+        model: Some(Model {
+            path: "models/weapons/throwing_knife.glb",
+            sights: &[],
+        }),
+        choke: None,
+    },
     // ---------------------------------------------------------------- the knife
     Weapon {
         name: "Knife",
@@ -1088,6 +1136,11 @@ pub fn weapon(id: WeaponId) -> &'static Weapon {
 pub const FRESH: i32 = crate::protocol::MAX_HEALTH + crate::protocol::START_ARMOR;
 
 impl Weapon {
+    /// Never runs out, so never reloads: firing leaves what is in it.
+    pub fn endless(&self) -> bool {
+        self.class == Class::Thrown
+    }
+
     /// Damage of a whole shot, every pellet hitting the body.
     pub fn per_shot(&self) -> i32 {
         self.damage * self.pellets.max(1) as i32
@@ -1170,7 +1223,7 @@ mod tests {
         assert_eq!(WEAPONS[KNIFE as usize].class, Class::Melee);
         assert_eq!(KNIFE, GUN_COUNT);
         for gun in &WEAPONS[..GUN_COUNT as usize] {
-            assert!(gun.pellets >= 1 && gun.magazine >= 1 && gun.speed > 50.0, "{}", gun.name);
+            assert!(gun.pellets >= 1 && gun.magazine >= 1 && gun.speed > 30.0, "{}", gun.name);
             assert!(gun.aim_spread <= gun.hip_spread, "{}", gun.name);
             assert!(gun.class != Class::Melee, "{}", gun.name);
             assert!(gun.aim_rate > 0.0 && gun.draw > 0.0 && gun.range.0 < gun.range.1, "{}", gun.name);
@@ -1195,9 +1248,10 @@ mod tests {
         let mut next = 0;
         for class in Class::GUNS {
             let guns: Vec<WeaponId> = class.guns().collect();
-            assert_eq!(guns, vec![next, next + 1, next + 2], "{class:?}");
+            let count = if class == Class::Thrown { 1 } else { 3 };
+            assert_eq!(guns, (next..next + count).collect::<Vec<_>>(), "{class:?}");
             assert_eq!(class.first(), next);
-            next += 3;
+            next += count;
         }
         assert_eq!(next, GUN_COUNT);
     }
@@ -1226,6 +1280,7 @@ mod tests {
             (MAUL, 3),
             (JACKAL, 6),
             (FERRET, 11),
+            (THROWING_KNIFE, 2),
         ];
         for (gun, shots) in hits {
             assert_eq!(weapon(gun).shots_to_kill(false), shots, "{}", weapon(gun).name);
@@ -1237,6 +1292,7 @@ mod tests {
         assert!(hit_damage(WARDEN, true) + hit_damage(WARDEN, false) >= 125);
         assert!(2 * hit_damage(RANGER, true) >= 125);
         assert!(hit_damage(GOLIATH, false) < 150, "picked-up armor saves you from a body shot");
+        assert_eq!(hit_damage(THROWING_KNIFE, true), 198, "through all the armor there is");
     }
 
     #[test]
@@ -1256,7 +1312,7 @@ mod tests {
     #[test]
     fn every_gun_takes_the_2x_sight_and_each_sight_zooms_in() {
         for (id, gun) in WEAPONS.iter().enumerate().take(GUN_COUNT as usize) {
-            assert!(sights_for(id as WeaponId).contains(&TWO_X), "{}", gun.name);
+            assert_eq!(sights_for(id as WeaponId).contains(&TWO_X), gun.class != Class::Thrown, "{}", gun.name);
         }
         assert!(sights_for(KNIFE).is_empty());
         for sight in &SIGHTS {

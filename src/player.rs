@@ -1360,8 +1360,13 @@ fn follow_camera(
     let throw = (player.throw_anim * std::f32::consts::PI).sin();
     let hold = smooth(player.hold);
 
-    // 1 -> 0 as a weapon just switched to comes up from below.
-    let drawing = smooth(player.draw / stats.draw);
+    // 1 -> 0 as a weapon just switched to comes up from below; and as the
+    // next throwing knife does, the one in hand gone as soon as it is thrown.
+    let rearming = match player.guns.get(player.slot) {
+        Some(gun) if stats.endless() && gun.cooldown > 0.0 => 1.0 - smooth((0.6 - gun.cooldown / stats.interval) / 0.6),
+        _ => 0.0,
+    };
+    let drawing = smooth(player.draw / stats.draw).max(rearming);
     // A gun kicks back; the knife lunges forward and across.
     let (kick, kick_pitch, kick_yaw) = if knife {
         let lunge = (player.recoil * std::f32::consts::PI).sin();
@@ -1391,7 +1396,10 @@ fn follow_camera(
     let (holder_entity, mut gun, mut gun_visibility, mut holder) = view_model.into_inner();
     holder.weapon = player.weapon_id();
     holder.sight = player.sight_id();
-    gun.translation = hip_position(length).lerp(aimed, player.aim)
+    // A throwing knife has nothing to look along: aimed, it only comes in
+    // partway, held up and forward ready to throw.
+    let toward_aimed = if stats.endless() { 0.5 } else { 1.0 };
+    gun.translation = hip_position(length).lerp(aimed, player.aim * toward_aimed)
         + kick
         + Vec3::new(-0.05, 0.035, -0.03) * tipped
         + Vec3::new(0.005, 0.0, -0.018) * tug
@@ -1525,8 +1533,10 @@ fn follow_camera(
         visibility.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
     }
 
-    // Looking through a scope, its lens fills the screen instead.
-    let wanted = if (player.alive || player.pov.is_some()) && player.scope_view() < 1.0 && !player.unarmed {
+    // Looking through a scope, its lens fills the screen instead. A knife
+    // just thrown is gone from the hand until the next comes up.
+    let shown = player.scope_view() < 1.0 && !player.unarmed && rearming < 0.95;
+    let wanted = if (player.alive || player.pov.is_some()) && shown {
         Visibility::Inherited
     } else {
         Visibility::Hidden

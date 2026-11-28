@@ -648,13 +648,19 @@ const STATS: [Stat; 9] = [
     },
     Stat {
         name: "Magazine",
-        // Rounds, less a little for the time it takes to fill.
+        // Rounds, less a little for the time it takes to fill. Endless is
+        // past the end of the bar.
         measure: |gun| {
+            if gun.endless() {
+                return f32::INFINITY;
+            }
             let fill = if gun.reload_per_round { gun.reload * gun.magazine as f32 } else { gun.reload };
             (gun.magazine as f32).ln() - 0.15 * fill
         },
         value: |gun| {
-            if gun.reload_per_round {
+            if gun.endless() {
+                "endless, no reload".to_string()
+            } else if gun.reload_per_round {
                 format!("{}, {:.1} s a shell", gun.magazine, gun.reload)
             } else {
                 format!("{}, {:.1} s reload", gun.magazine, gun.reload)
@@ -667,7 +673,10 @@ const STATS: [Stat; 9] = [
 /// from a sliver (lowest) to full (highest).
 fn stat_bar(stat: &Stat, gun: WeaponId) -> f32 {
     let measure = |id: WeaponId| (stat.measure)(weapon(id));
-    let (low, high) = (0..GUN_COUNT).map(measure).fold((f32::MAX, f32::MIN), |(low, high), m| (low.min(m), high.max(m)));
+    let (low, high) = (0..GUN_COUNT)
+        .map(measure)
+        .filter(|m| m.is_finite())
+        .fold((f32::MAX, f32::MIN), |(low, high), m| (low.min(m), high.max(m)));
     let share = if high > low { (measure(gun) - low) / (high - low) } else { 1.0 };
     0.06 + 0.94 * share.clamp(0.0, 1.0)
 }
@@ -1435,6 +1444,10 @@ fn fill_choices(
                             cards.spawn(picture_card(choice, weapon(id).name, &note, blocked, compact));
                         }
                     });
+                    // Nothing to choose for something without sights (the throwing knife).
+                    if !takes_sights(gun) {
+                        return;
+                    }
                     if !compact {
                         panel.spawn((
                             Node {

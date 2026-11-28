@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use crate::{
     AppState,
     loadout::{Preview, THUMB_SIZE, Thumbnails},
-    player::{KNIFE_SLOT, LocalPlayer},
+    player::LocalPlayer,
     protocol::{MOST_GRENADES, grenade},
     settings::{Action, Settings},
     ui::{ACCENT, DIM, HUD_EDGE, HUD_PANEL, TEXT, TRACK, hud_shadow, label, mask_image, set_shown, set_text},
@@ -410,8 +410,10 @@ fn update_panel(
 ) {
     let dt = time.delta_secs();
     let state = &mut *state;
-    let gun = player.guns.get(player.slot);
     let stats = player.weapon();
+    // Something that never runs out shows its name in place of a count, as
+    // the knife does.
+    let gun = player.guns.get(player.slot).filter(|_| !stats.endless());
     let ammo = gun.map(|gun| gun.ammo);
     let low = gun.is_some_and(|gun| gun.ammo * 4 <= stats.magazine);
     let reloading = gun.is_some() && player.reloading();
@@ -595,7 +597,7 @@ fn update_panel(
                 set_color(fade(DIM));
             }
             Part::Title => {
-                set_shown(&mut node, player.slot == KNIFE_SLOT);
+                set_shown(&mut node, ammo.is_none());
                 write(stats.name.to_uppercase());
                 set_color(fade(DIM));
             }

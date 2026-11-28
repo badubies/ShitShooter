@@ -100,6 +100,8 @@ pub struct SharedAssets {
     pub flash: Handle<StandardMaterial>,
     /// The model of each kind of grenade, indexed by `GrenadeKind`.
     pub grenades: [Handle<WorldAsset>; GRENADE_KINDS],
+    /// The throwing knife's model, drawn for each one in flight.
+    pub thrown_knife: Handle<WorldAsset>,
     pad: Handle<StandardMaterial>,
     armor: Handle<StandardMaterial>,
     /// The faint mark under an armor pickup, there even while it is taken.
@@ -144,6 +146,9 @@ fn setup(
     let armor_base = glowing(LinearRgba::rgb(0.05, 0.25, 0.9));
     let flash = glowing(LinearRgba::rgb(40.0, 40.0, 36.0));
     let grenades = GRENADE_MODELS.map(|path| asset_server.load(GltfAssetLabel::Scene(0).from_asset(path)));
+    let thrown_knife = crate::weapons::weapon(crate::weapons::THROWING_KNIFE).model.as_ref().map_or_else(Handle::default, |model| {
+        asset_server.load(GltfAssetLabel::Scene(0).from_asset(model.path))
+    });
     let dark = materials.add(StandardMaterial {
         base_color: Color::srgb(0.05, 0.05, 0.06),
         perceptual_roughness: 0.4,
@@ -249,6 +254,7 @@ fn setup(
         explosion,
         flash,
         grenades: grenades.clone(),
+        thrown_knife,
         pad,
         armor,
         armor_base,

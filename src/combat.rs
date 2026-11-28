@@ -29,6 +29,8 @@ const BULLET_WIDTH: f32 = 0.03;
 /// Seconds over which a bullet's streak closes from where it is drawn coming
 /// out of the gun onto its real path from the eyes.
 const BULLET_CONVERGE: f32 = 0.12;
+/// How fast a thrown knife turns over in flight (radians a second).
+const KNIFE_SPIN: f32 = 24.0;
 /// Another player's tracer starts at the muzzle of the gun we draw in their
 /// hands only if that is at most this far from where they fired from (metres):
 /// further, and their model is too far behind to go by.
@@ -482,7 +484,9 @@ fn fire(
     if gun.ammo == 0 {
         return;
     }
-    gun.ammo -= 1;
+    if !stats.endless() {
+        gun.ammo -= 1;
+    }
     gun.cooldown = stats.interval;
     if let Some(burst) = &stats.burst {
         if gun.burst == 0 {
@@ -512,7 +516,7 @@ fn fire(
         origin: origin.to_array(),
         dirs: dirs.iter().map(|dir| dir.to_array()).collect(),
     });
-    own_sound(Sound::Gunshot(weapon_id));
+    own_sound(shot_sound(weapon_id));
 
     // From the gun's muzzle where it is in the view, hip or aimed, kicked or
     // not; for a gun whose model does not mark it, about where a gun's is.
@@ -529,6 +533,16 @@ fn fire(
     let steady = (1.0 - 0.3 * player.aim) * if player.crouching { 0.8 } else { 1.0 };
     let side = (next_random(&mut rng) * 2.0 - 1.0) * stats.kick_side;
     player.kick_view(Vec2::new(stats.kick_up, side) * steady);
+}
+
+/// What firing it sounds like: a gunshot, or the whoosh of a knife swung
+/// or thrown.
+fn shot_sound(weapon_id: WeaponId) -> Sound {
+    if weapon_id == KNIFE || weapon(weapon_id).endless() {
+        Sound::Throw
+    } else {
+        Sound::Gunshot(weapon_id)
+    }
 }
 
 /// xorshift32, returned as a float in 0..1.
@@ -554,7 +568,7 @@ fn spawn_bullet(
 ) {
     let stats = weapon(weapon_id);
     let material = if mine { &assets.tracer } else { &assets.enemy_tracer };
-    commands.spawn((
+    let mut bullet = commands.spawn((
         Bullet {
             pos: origin,
             vel: dir * stats.speed,
@@ -564,13 +578,17 @@ fn spawn_bullet(
             shooter,
             offset,
         },
-        Mesh3d(assets.cube.clone()),
-        MeshMaterial3d(material.clone()),
         // Invisible until it has moved (see `fly_bullets`).
         Transform::from_translation(origin).with_scale(Vec3::ZERO),
-        NotShadowCaster,
+        Visibility::default(),
         DespawnOnExit(AppState::Playing),
     ));
+    // A thrown knife is drawn as itself; a bullet as a streak of light.
+    if stats.endless() {
+        bullet.with_child(WorldAssetRoot(assets.thrown_knife.clone()));
+    } else {
+        bullet.insert((Mesh3d(assets.cube.clone()), MeshMaterial3d(material.clone()), NotShadowCaster));
+    }
 }
 
 /// Moves every bullet and stops it at the first wall or player in its way.
@@ -685,8 +703,18 @@ fn fly_bullets(
         // streak runs out of the muzzle and closes onto the real path.
         let speed = bullet.vel.length();
         let dir = bullet.vel / speed.max(1e-3);
-        let length = (speed * 0.018).clamp(0.5, 5.0).min(speed * bullet.age);
         let drawn_off = |age: f32| bullet.offset * (1.0 - age / BULLET_CONVERGE).clamp(0.0, 1.0);
+        if weapon(bullet.weapon).endless() {
+            // A thrown knife: point first out of the hand, turning over
+            // and over as it goes.
+            *transform = Transform {
+                translation: bullet.pos + drawn_off(bullet.age),
+                rotation: Quat::from_rotation_arc(Vec3::NEG_Z, dir) * Quat::from_rotation_x(-KNIFE_SPIN * bullet.age),
+                scale: Vec3::ONE,
+            };
+            continue;
+        }
+        let length = (speed * 0.018).clamp(0.5, 5.0).min(speed * bullet.age);
         let head = bullet.pos + drawn_off(bullet.age);
         let tail = bullet.pos - dir * length + drawn_off(bullet.age - length / speed.max(1e-3));
         let along = head - tail;
@@ -742,11 +770,7 @@ fn handle_net(
             } => {
                 let origin = Vec3::from(*origin);
                 sounds.write(SoundCue {
-                    sound: if *weapon_id == KNIFE {
-                        Sound::Throw
-                    } else {
-                        Sound::Gunshot(*weapon_id)
-                    },
+                    sound: shot_sound(*weapon_id),
                     at: Some(origin),
                 });
                 if let Some(assets) = &assets {

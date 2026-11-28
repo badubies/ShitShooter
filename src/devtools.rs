@@ -550,7 +550,7 @@ fn selftest_play(
             test.capture("countdown.png");
         }
         // Nothing can happen before the match starts: a look at every gun in
-        // the first slot with the 2x sight (they all take it), from the hip,
+        // the first slot with the 2x sight (if it takes one), from the hip,
         // aimed, aimed down its iron sights, and part way through a reload from
         // empty (a magazine coming out, or a shell going in), a few frames each.
         if session.countdown < 2.6 && player.alive && !session.team_mode() {

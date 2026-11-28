@@ -837,7 +837,9 @@ pub(crate) fn bot_fight(
         return None;
     }
 
-    bot.ammo -= 1;
+    if !stats.endless() {
+        bot.ammo -= 1;
+    }
     bot.cooldown = stats.interval;
     if let Some(burst) = &stats.burst {
         // A burst gun's bursts, clicked a little slower than they could be.
@@ -972,7 +974,10 @@ impl Server {
 
         // Everyone sees and hears a bot's shot like anybody else's.
         for (shooter, team, weapon_id, origin, dirs) in shots {
-            self.make_noise(shooter, origin, NoiseKind::Shot);
+            // A knife thrown makes no noise to speak of.
+            if !weapon(weapon_id).endless() {
+                self.make_noise(shooter, origin, NoiseKind::Shot);
+            }
             let speed = weapon(weapon_id).speed;
             self.bullets.extend(dirs.iter().map(|dir| BotBullet {
                 shooter,

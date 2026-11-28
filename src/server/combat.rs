@@ -40,7 +40,10 @@ impl Server {
             shooter.stab_ready = true;
         } else {
             shooter.bullets_out = (shooter.bullets_out + dirs.len() as u32).min(MAX_BULLETS_OUT);
-            self.make_noise(shooter_id, origin_v, NoiseKind::Shot);
+            // A knife thrown makes no noise to speak of.
+            if !stats.endless() {
+                self.make_noise(shooter_id, origin_v, NoiseKind::Shot);
+            }
         }
         self.renet.broadcast_message_except(
             shooter_id,
