@@ -1062,14 +1062,22 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
             p.sliding = false;
             air_accelerate(&mut p.vel, wish, t, air_accel, dt);
         } else if p.sliding {
-            // A slide keeps its direction and bleeds speed slowly.
+            // A slide keeps its direction and bleeds speed slowly. On a hill
+            // gravity pulls it along the slope: down one it does not slow at
+            // all and picks up speed, so it keeps going; up one it slows sooner.
             let speed = p.horizontal_speed();
-            let slowed = (speed - t.slide_decel * dt).max(0.0);
-            if slowed < t.slide_end_speed {
+            let pull = map
+                .ground_normal(p.pos, p.half())
+                .map_or(Vec3::ZERO, |n| Vec3::new(n.x, 0.0, n.z) * t.gravity * n.y);
+            let downhill = speed > 0.0 && pull.dot(p.vel.with_y(0.0)) > 0.0;
+            let slowed = if downhill { speed } else { (speed - t.slide_decel * dt).max(0.0) };
+            let mut horizontal = if speed > 0.0 { p.vel.with_y(0.0) * (slowed / speed) } else { Vec3::ZERO };
+            horizontal += pull * dt;
+            if horizontal.length() < t.slide_end_speed {
                 p.sliding = false;
             } else {
-                p.vel.x *= slowed / speed;
-                p.vel.z *= slowed / speed;
+                p.vel.x = horizontal.x;
+                p.vel.z = horizontal.z;
             }
         } else if p.bhop_grace > 0.0 && p.horizontal_speed() > top_speed {
             // Just landed with speed to keep: coast, waiting for the jump.

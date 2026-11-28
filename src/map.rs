@@ -941,6 +941,28 @@ impl Map {
         self.terrain.as_ref().is_some_and(|terrain| terrain.normal(x, z).y >= WALKABLE)
     }
 
+    /// Which way the ground a box at `center` is standing on faces: the
+    /// slope of a walkable ramp or hillside under its feet, or `None` on
+    /// the flat (a block, or nothing close under it).
+    pub fn ground_normal(&self, center: Vec3, half: Vec3) -> Option<Vec3> {
+        const REACH: f32 = 0.05;
+        let feet = center.y - half.y;
+        let ramp = self
+            .ramp_sweep(center + Vec3::Y * REACH, half, Vec3::NEG_Y, 2.0 * REACH)
+            .map(|(fall, normal)| (center.y + REACH - fall - half.y, normal))
+            .filter(|(_, normal)| normal.y >= WALKABLE);
+        let terrain = self.terrain.as_ref().and_then(|terrain| {
+            let height = terrain.height(center.x, center.z);
+            let normal = terrain.normal(center.x, center.z);
+            ((feet - height).abs() <= REACH && normal.y >= WALKABLE).then_some((height, normal))
+        });
+        let (_, normal) = match (ramp, terrain) {
+            (Some(r), Some(t)) => if r.0 >= t.0 { r } else { t },
+            (r, t) => r.or(t)?,
+        };
+        (normal.y < 0.999).then_some(normal)
+    }
+
     /// The first ramp a box at `center` overlaps: which way to push it out, and how far.
     fn ramp_contact(&self, center: Vec3, half: Vec3) -> Option<(Vec3, f32)> {
         if !self.ramp_grid.covers(self.ramps.len()) {
