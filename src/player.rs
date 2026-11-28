@@ -25,7 +25,7 @@ use crate::{
     remote::RemotePlayer,
     settings::{Action, ActionInput, Settings, SettingsMenu},
     weapons::{
-        Cycle, DRAW_TIME, IRON_SIGHTS, KNIFE, PISTOL, RIFLE, SightId, Weapon, WeaponId, sight, sight_on, weapon,
+        Cycle, IRON_SIGHTS, KESTREL, KNIFE, MAUL, SightId, Weapon, WeaponId, sight, sight_on, weapon,
     },
     world::{GameMap, MainCamera, ViewModel, ViewModelPart},
 };
@@ -167,6 +167,8 @@ pub struct GunSlot {
     pub ammo: u32,
     /// Seconds until it can fire again.
     pub cooldown: f32,
+    /// Rounds still to come in the burst being fired (burst guns).
+    pub burst: u32,
 }
 
 impl GunSlot {
@@ -176,6 +178,7 @@ impl GunSlot {
             sight,
             ammo: weapon(weapon_id).magazine,
             cooldown: 0.0,
+            burst: 0,
         }
     }
 }
@@ -393,7 +396,7 @@ impl Default for LocalPlayer {
             health: 0,
             armor: 0,
             spawn_seq: 0,
-            guns: [GunSlot::full(RIFLE, IRON_SIGHTS), GunSlot::full(PISTOL, IRON_SIGHTS)],
+            guns: [GunSlot::full(KESTREL, IRON_SIGHTS), GunSlot::full(MAUL, IRON_SIGHTS)],
             slot: 0,
             last_gun: 0,
             draw: 0.0,
@@ -1038,7 +1041,7 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
     }
 
     let aiming = held.aim && !p.unarmed && !p.reloading() && p.slot != KNIFE_SLOT && p.hand.is_none();
-    p.aim += (aiming as u8 as f32 - p.aim) * (dt * 14.0).min(1.0);
+    p.aim += (aiming as u8 as f32 - p.aim) * (dt * p.weapon().aim_rate).min(1.0);
 
     let top_speed = if p.crouching {
         t.crouch_speed
@@ -1356,7 +1359,7 @@ fn follow_camera(
     let hold = smooth(player.hold);
 
     // 1 -> 0 as a weapon just switched to comes up from below.
-    let drawing = smooth(player.draw / DRAW_TIME);
+    let drawing = smooth(player.draw / stats.draw);
     // A gun kicks back; the knife lunges forward and across.
     let (kick, kick_pitch, kick_yaw) = if knife {
         let lunge = (player.recoil * std::f32::consts::PI).sin();
@@ -1717,7 +1720,7 @@ mod tests {
 
     #[test]
     fn a_bolt_action_opens_after_a_shot_and_is_locked_for_the_next() {
-        let interval = weapon(crate::weapons::SNIPER).interval;
+        let interval = weapon(crate::weapons::LONGBOW).interval;
         bolt_is(bolt_cycle(0.0, interval), 0.0, 0.0);
         // Lifted before it is drawn back.
         bolt_is(bolt_cycle(BOLT_BACK + BOLT_LIFT_TIME, interval), 1.0, 0.0);
@@ -1730,7 +1733,7 @@ mod tests {
 
     #[test]
     fn a_bolt_action_is_cocked_at_the_end_of_a_reload() {
-        let reload = weapon(crate::weapons::SNIPER).reload;
+        let reload = weapon(crate::weapons::LONGBOW).reload;
         bolt_is(bolt_cocking(0.0, reload), 0.0, 0.0);
         bolt_is(bolt_cocking(MAGAZINE_IN, reload), 0.0, 0.0);
         bolt_is(bolt_cocking(BOLT_PULLED, reload), 1.0, 1.0);

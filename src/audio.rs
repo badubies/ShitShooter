@@ -28,7 +28,7 @@ use crate::{
         PlayerSystems,
     },
     protocol::PlayerId,
-    weapons::{DMR, GUN_COUNT, LMG, PISTOL, RIFLE, SHOTGUN, SMG, SNIPER, WeaponId, weapon},
+    weapons::{Class, GUN_COUNT, KESTREL, WeaponId, weapon},
     remote::{RemotePlayer, RemoteSystems},
     world::{GameMap, MainCamera},
 };
@@ -279,7 +279,7 @@ fn play_cues(
         // (sound, volume, playback speed)
         let (source, volume, speed) = match cue.sound {
             Sound::Gunshot(weapon_id) => {
-                let takes = sounds.gunshots.get(weapon_id as usize).unwrap_or(&sounds.gunshots[RIFLE as usize]);
+                let takes = sounds.gunshots.get(weapon_id as usize).unwrap_or(&sounds.gunshots[KESTREL as usize]);
                 (
                     takes[(random * 997.0) as usize % takes.len()].clone(),
                     if own { 0.5 } else { 1.0 },
@@ -444,7 +444,7 @@ fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
 /// The sound for `weapon_id` from a list of one per gun (the rifle's for
 /// anything else).
 fn by_weapon(sounds: &[Handle<Clip>], weapon_id: WeaponId) -> Handle<Clip> {
-    sounds.get(weapon_id as usize).unwrap_or(&sounds[RIFLE as usize]).clone()
+    sounds.get(weapon_id as usize).unwrap_or(&sounds[KESTREL as usize]).clone()
 }
 
 // ---------------------------------------------------------------- placing
@@ -917,7 +917,7 @@ const IMPACT_TAKES: u32 = 3;
 /// Whether that gun's bullets are fast enough to crack going by, as a
 /// rifle round's shock wave does.
 fn cracks(weapon_id: WeaponId) -> bool {
-    matches!(weapon_id, RIFLE | DMR | SNIPER | LMG)
+    matches!(weapon(weapon_id).class, Class::Rifle | Class::Marksman | Class::Sniper | Class::Lmg)
 }
 
 /// A bullet going past close by: the air it tears through hisses by,
@@ -1271,37 +1271,53 @@ struct Handling {
     slap: bool,
 }
 
+/// How much bigger a gun's cartridge is than the first of its class's, which
+/// its sounds were made for: from how hard a shot hits. Bigger is deeper,
+/// heavier and longer.
+fn heft(weapon_id: WeaponId) -> f32 {
+    let per_shot = |id: WeaponId| (weapon(id).damage * weapon(id).pellets.max(1) as i32) as f32;
+    (per_shot(weapon_id) / per_shot(weapon(weapon_id).class.first())).clamp(0.4, 2.5)
+}
+
 fn handling(weapon_id: WeaponId) -> Handling {
-    match weapon_id {
+    let heft = heft(weapon_id).powf(0.25);
+    let mut handling = class_handling(weapon(weapon_id).class);
+    handling.pitch /= heft;
+    handling.weight *= heft;
+    handling
+}
+
+fn class_handling(class: Class) -> Handling {
+    match class {
         // Polymer, light.
-        SMG => Handling {
+        Class::Smg => Handling {
             pitch: 1.2,
             metal: 0.3,
             weight: 0.75,
             slap: true,
         },
         // A bigger steel magazine than the rifle's, for a bigger cartridge.
-        DMR => Handling {
+        Class::Marksman => Handling {
             pitch: 0.92,
             metal: 0.75,
             weight: 1.15,
             slap: true,
         },
         // A big polymer ammo box, and a belt that rattles in it.
-        LMG => Handling {
+        Class::Lmg => Handling {
             pitch: 0.8,
             metal: 0.45,
             weight: 1.4,
             slap: true,
         },
-        SNIPER => Handling {
+        Class::Sniper => Handling {
             pitch: 0.85,
             metal: 0.6,
             weight: 1.3,
             slap: true,
         },
         // A fat steel magazine and a very heavy slide.
-        PISTOL => Handling {
+        Class::Pistol => Handling {
             pitch: 1.1,
             metal: 0.9,
             weight: 0.95,
@@ -1717,9 +1733,31 @@ struct Report {
     level: f32,
 }
 
+/// A gun's shot: its class's, made deeper, longer and a little louder for a
+/// bigger cartridge than the class's first gun fires, and the other way for
+/// a smaller one; and an automatic's action cycling as fast as it fires.
 fn report(weapon_id: WeaponId) -> Report {
-    match weapon_id {
-        SMG => Report {
+    let stats = weapon(weapon_id);
+    let first = weapon(stats.class.first());
+    let heft = heft(weapon_id);
+    let mut report = class_report(stats.class);
+    report.length *= heft.powf(0.3);
+    report.blast.0 *= heft.powf(0.4);
+    report.boom.0 /= heft.powf(0.3);
+    report.boom.1 /= heft.powf(0.3);
+    report.body.0 /= heft.powf(0.2);
+    report.tail.1 /= heft.powf(0.2);
+    report.level = (report.level * heft.powf(0.06)).min(0.95);
+    if let Some(action) = &mut report.action {
+        action.0 *= (stats.interval / first.interval).clamp(0.5, 2.0).sqrt();
+        action.1 /= heft.powf(0.2);
+    }
+    report
+}
+
+fn class_report(class: Class) -> Report {
+    match class {
+        Class::Smg => Report {
             length: 0.6,
             blast: (0.0008, 0.9),
             crack: (8000.0, 240.0, 2.2),
@@ -1730,7 +1768,7 @@ fn report(weapon_id: WeaponId) -> Report {
             drive: 1.8,
             level: 0.8,
         },
-        SHOTGUN => Report {
+        Class::Shotgun => Report {
             length: 1.4,
             blast: (0.0025, 1.0),
             crack: (5500.0, 110.0, 3.0),
@@ -1743,7 +1781,7 @@ fn report(weapon_id: WeaponId) -> Report {
         },
         // A bigger cartridge than the rifle's through a muzzle brake: louder
         // and deeper, with a heavier action, short of the sniper's boom.
-        DMR => Report {
+        Class::Marksman => Report {
             length: 1.3,
             blast: (0.0015, 1.05),
             crack: (8200.0, 140.0, 3.0),
@@ -1756,7 +1794,7 @@ fn report(weapon_id: WeaponId) -> Report {
         },
         // The rifle's cartridge from a heavier barrel: a little deeper and
         // fuller, and a heavy bolt slamming back and forth between shots.
-        LMG => Report {
+        Class::Lmg => Report {
             length: 1.1,
             blast: (0.0013, 1.0),
             crack: (8500.0, 150.0, 2.7),
@@ -1767,7 +1805,7 @@ fn report(weapon_id: WeaponId) -> Report {
             drive: 2.2,
             level: 0.88,
         },
-        SNIPER => Report {
+        Class::Sniper => Report {
             length: 1.8,
             blast: (0.0018, 1.1),
             crack: (7500.0, 120.0, 3.4),
@@ -1778,7 +1816,7 @@ fn report(weapon_id: WeaponId) -> Report {
             drive: 2.6,
             level: 0.83,
         },
-        PISTOL => Report {
+        Class::Pistol => Report {
             length: 0.95,
             blast: (0.0012, 1.0),
             crack: (6500.0, 170.0, 2.8),
@@ -2532,7 +2570,7 @@ mod tests {
             }
         };
         for (second, at) in [Vec3::X, Vec3::NEG_X, Vec3::NEG_Z, Vec3::Z].into_iter().enumerate() {
-            mix(&heard(synth_gunshot(RIFLE, 0, false), at * 8.0, GUNSHOT_FULL_VOLUME_RANGE), second as f32);
+            mix(&heard(synth_gunshot(KESTREL, 0, false), at * 8.0, GUNSHOT_FULL_VOLUME_RANGE), second as f32);
         }
         // Round us clockwise from ahead, a step every 0.3 s.
         for step in 0..16 {
@@ -2815,7 +2853,7 @@ mod tests {
         let mut flashed = vec![0.0; (7.5 * rate) as usize];
         put(&mut flashed, 0.0, &synth_flashbang(0, false), 1.0);
         put(&mut flashed, 0.0, &synth_ring(), 0.45);
-        let shot = synth_gunshot(RIFLE, 0, false);
+        let shot = synth_gunshot(KESTREL, 0, false);
         for n in 0..10 {
             let at = 0.4 + n as f32 * 0.65;
             put(&mut flashed, at, &shot, 0.5 * (1.0 - DEAFNESS * (1.0 - smoothstep(0.0, DEAF_TIME, at))));
@@ -2858,7 +2896,7 @@ mod tests {
                 burst[(at * rate) as usize + i] += s * volume;
             }
         };
-        let shot = synth_gunshot(RIFLE, 0, true);
+        let shot = synth_gunshot(KESTREL, 0, true);
         for n in 0..8 {
             let at = n as f32 * 0.11;
             put(at, &shot, 0.4);

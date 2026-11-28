@@ -195,12 +195,12 @@ fn setup(
         children![(
             ViewModel,
             crate::gun_model::GunHolder {
-                weapon: crate::weapons::RIFLE,
+                weapon: crate::weapons::KESTREL,
                 sight: crate::weapons::IRON_SIGHTS,
                 shadows: false,
             },
             Transform::from_translation(crate::player::hip_position(
-                crate::weapons::weapon(crate::weapons::RIFLE).size[2],
+                crate::weapons::weapon(crate::weapons::KESTREL).size[2],
             )),
             Visibility::Hidden,
             children![

@@ -5,12 +5,19 @@ pub type WeaponId = u8;
 
 pub struct Weapon {
     pub name: &'static str,
-    /// Damage per bullet (per pellet for the shotgun, per stab for the knife).
+    /// The kind of gun it is: the loadout groups guns by it.
+    pub class: Class,
+    /// What it is good and bad at, in a line, for the loadout.
+    pub blurb: &'static str,
+    /// Damage per bullet (per pellet for a shotgun, per stab for the knife).
     pub damage: i32,
-    /// Seconds between shots.
+    /// Seconds between shots (between the rounds of a burst, for a burst gun).
     pub interval: f32,
     /// Fires for as long as the trigger is held.
     pub auto: bool,
+    /// Each pull of the trigger fires this many rounds `interval` apart,
+    /// and the next can only start `rest` seconds after the last of them.
+    pub burst: Option<Burst>,
     /// Bullets per shot.
     pub pellets: usize,
     pub magazine: u32,
@@ -31,6 +38,15 @@ pub struct Weapon {
     pub aim_spread: f32,
     /// Running speed factor while it is in your hands.
     pub mobility: f32,
+    /// How quickly it comes up to the eye: each second, the aim closes about
+    /// this many times the way still to go (so 14 is most of the way in a
+    /// sixth of a second, 8 in a quarter).
+    pub aim_rate: f32,
+    /// Seconds to bring it up after switching to it.
+    pub draw: f32,
+    /// The distances (metres) it does best at: bots pick and switch guns by
+    /// it, and the loadout says it.
+    pub range: (f32, f32),
     /// Size of the gun in first person: width, height, length (metres).
     pub size: [f32; 3],
     /// How far in front of the eye a sight's dot is held when aiming: close
@@ -45,6 +61,79 @@ pub struct Weapon {
     pub model: Option<Model>,
     /// Aimed, its shots close up tighter the longer it is held there.
     pub choke: Option<Choke>,
+}
+
+/// The kinds of gun, in the order the loadout shows them. Each has three guns,
+/// next to each other in `WEAPONS`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Class {
+    Rifle,
+    Smg,
+    Shotgun,
+    Marksman,
+    Sniper,
+    Lmg,
+    Pistol,
+    /// The knife: always carried, not picked.
+    Melee,
+}
+
+impl Class {
+    /// The kinds a gun slot can hold.
+    pub const GUNS: [Class; 7] = [
+        Class::Rifle,
+        Class::Smg,
+        Class::Shotgun,
+        Class::Marksman,
+        Class::Sniper,
+        Class::Lmg,
+        Class::Pistol,
+    ];
+
+    /// What one of them is called.
+    pub fn name(self) -> &'static str {
+        match self {
+            Class::Rifle => "Assault rifle",
+            Class::Smg => "SMG",
+            Class::Shotgun => "Shotgun",
+            Class::Marksman => "Marksman rifle",
+            Class::Sniper => "Sniper rifle",
+            Class::Lmg => "LMG",
+            Class::Pistol => "Pistol",
+            Class::Melee => "Melee",
+        }
+    }
+
+    /// What its tab on the loadout says.
+    pub fn tab(self) -> &'static str {
+        match self {
+            Class::Rifle => "Rifles",
+            Class::Smg => "SMGs",
+            Class::Shotgun => "Shotguns",
+            Class::Marksman => "Marksman",
+            Class::Sniper => "Snipers",
+            Class::Lmg => "LMGs",
+            Class::Pistol => "Pistols",
+            Class::Melee => "Melee",
+        }
+    }
+
+    /// Its guns, in the table's order.
+    pub fn guns(self) -> impl Iterator<Item = WeaponId> {
+        (0..GUN_COUNT).filter(move |gun| weapon(*gun).class == self)
+    }
+
+    /// The first of its guns, which the others are variations on: sounds
+    /// and the like that are made for a kind are made for it.
+    pub fn first(self) -> WeaponId {
+        self.guns().next().unwrap_or(KNIFE)
+    }
+}
+
+/// See `Weapon::burst`.
+pub struct Burst {
+    pub rounds: u32,
+    pub rest: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -164,28 +253,71 @@ pub fn sight_on(weapon_id: WeaponId, wanted: SightId) -> SightId {
 
 /// How far a knife reaches, in metres.
 pub const KNIFE_RANGE: f32 = 2.6;
-/// Seconds it takes to bring a weapon up after switching to it.
-pub const DRAW_TIME: f32 = 0.35;
 
-pub const RIFLE: WeaponId = 0;
-pub const SMG: WeaponId = 1;
-pub const SHOTGUN: WeaponId = 2;
-pub const DMR: WeaponId = 3;
-pub const SNIPER: WeaponId = 4;
-pub const LMG: WeaponId = 5;
-pub const PISTOL: WeaponId = 6;
-pub const KNIFE: WeaponId = 7;
+// The guns, three of each `Class` in the order of `Class::GUNS`, then the
+// knife. The first of each class is the gun the class started with; the
+// two after it are variations on it, each better at something and worse at
+// something else. Saved loadouts name guns, so a gun can move in the table
+// (see `settings::OLD_NAMES` for the names they had before). Some are only
+// named here for the tests, hence the `allow`s.
+
+// Assault rifles.
+pub const KESTREL: WeaponId = 0;
+pub const HARRIER: WeaponId = 1;
+pub const TALON: WeaponId = 2;
+// SMGs.
+pub const WASP: WeaponId = 3;
+#[allow(dead_code)]
+pub const HORNET: WeaponId = 4;
+#[allow(dead_code)]
+pub const BADGER: WeaponId = 5;
+// Shotguns.
+pub const THRESHER: WeaponId = 6;
+#[allow(dead_code)]
+pub const MAULER: WeaponId = 7;
+#[allow(dead_code)]
+pub const SQUALL: WeaponId = 8;
+// Marksman rifles.
+pub const WARDEN: WeaponId = 9;
+pub const RANGER: WeaponId = 10;
+pub const ARBITER: WeaponId = 11;
+// Sniper rifles.
+pub const LONGBOW: WeaponId = 12;
+pub const MANTIS: WeaponId = 13;
+pub const GOLIATH: WeaponId = 14;
+// LMGs.
+pub const ANVIL: WeaponId = 15;
+#[allow(dead_code)]
+pub const TORRENT: WeaponId = 16;
+pub const MAMMOTH: WeaponId = 17;
+// Pistols.
+pub const MAUL: WeaponId = 18;
+#[allow(dead_code)]
+pub const JACKAL: WeaponId = 19;
+#[allow(dead_code)]
+pub const FERRET: WeaponId = 20;
+
+pub const KNIFE: WeaponId = 21;
 /// Not in the table: used only to label grenade kills.
-pub const GRENADE: WeaponId = 8;
+pub const GRENADE: WeaponId = 22;
 /// The weapons that can go in a gun slot are `0..GUN_COUNT`.
-pub const GUN_COUNT: WeaponId = 7;
+pub const GUN_COUNT: WeaponId = 21;
 
-pub const WEAPONS: [Weapon; 8] = [
+/// How far the furthest-reaching guns are good to: as far as anybody fights.
+pub const FAR: f32 = 70.0;
+
+// Every life starts with 100 health and 25 armor (125 to get through), and
+// armor picked up takes it to 150: how many hits kill is reckoned from those.
+pub const WEAPONS: [Weapon; 22] = [
+    // ---------------------------------------------------------------- assault rifles
     Weapon {
-        name: "Rifle",
+        name: "Kestrel",
+        class: Class::Rifle,
+        blurb: "The all-rounder: steady full auto, quick to aim, good out to the middle distance.",
         damage: 20,
         interval: 0.11,
         auto: true,
+        burst: None,
         pellets: 1,
         magazine: 30,
         reload: 1.6,
@@ -196,6 +328,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.014,
         aim_spread: 0.0,
         mobility: 1.0,
+        aim_rate: 14.0,
+        draw: 0.35,
+        range: (5.0, 40.0),
         size: [0.04, 0.055, 0.3],
         sight_relief: 0.08,
         kick_up: 0.014,
@@ -207,11 +342,84 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
+    // Three rounds a pull, close together: two bursts that all hit kill
+    // (six body shots), faster than the Kestrel can, and further off, as
+    // it hardly kicks inside a burst. A missed burst costs a long wait.
     Weapon {
-        name: "SMG",
+        name: "Harrier",
+        class: Class::Rifle,
+        blurb: "Three-round bursts that land together: two kill, out to long range. Every miss costs a wait.",
+        damage: 24,
+        interval: 0.065,
+        auto: false,
+        burst: Some(Burst { rounds: 3, rest: 0.28 }),
+        pellets: 1,
+        magazine: 30,
+        reload: 1.8,
+        reload_per_round: false,
+        cycle: None,
+        speed: 260.0,
+        gravity: 3.5,
+        hip_spread: 0.018,
+        aim_spread: 0.0,
+        mobility: 0.98,
+        aim_rate: 13.0,
+        draw: 0.38,
+        range: (12.0, 55.0),
+        size: [0.04, 0.055, 0.3],
+        sight_relief: 0.08,
+        kick_up: 0.011,
+        kick_side: 0.003,
+        headshot: 2.0,
+        model: Some(Model {
+            path: "models/weapons/rifle.glb",
+            sights: &[REFLEX, TWO_X, THREE_X],
+        }),
+        choke: None,
+    },
+    // A battle rifle: a bigger cartridge, slow and heavy, four body shots
+    // kill. It climbs hard and its twenty rounds go in a few seconds.
+    Weapon {
+        name: "Talon",
+        class: Class::Rifle,
+        blurb: "A battle rifle: four body shots kill, but it climbs hard and twenty rounds go fast.",
+        damage: 32,
+        interval: 0.17,
+        auto: true,
+        burst: None,
+        pellets: 1,
+        magazine: 20,
+        reload: 2.2,
+        reload_per_round: false,
+        cycle: None,
+        speed: 280.0,
+        gravity: 3.5,
+        hip_spread: 0.026,
+        aim_spread: 0.003,
+        mobility: 0.95,
+        aim_rate: 11.0,
+        draw: 0.42,
+        range: (10.0, 50.0),
+        size: [0.04, 0.055, 0.3],
+        sight_relief: 0.08,
+        kick_up: 0.032,
+        kick_side: 0.012,
+        headshot: 1.75,
+        model: Some(Model {
+            path: "models/weapons/rifle.glb",
+            sights: &[REFLEX, TWO_X, THREE_X],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- SMGs
+    Weapon {
+        name: "Wasp",
+        class: Class::Smg,
+        blurb: "Fast-firing and quick in the hands: shreds up close, sprays past the middle distance.",
         damage: 13,
         interval: 0.065,
         auto: true,
+        burst: None,
         pellets: 1,
         magazine: 36,
         reload: 1.3,
@@ -222,6 +430,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.024,
         aim_spread: 0.008,
         mobility: 1.05,
+        aim_rate: 16.0,
+        draw: 0.3,
+        range: (0.0, 15.0),
         size: [0.04, 0.06, 0.2],
         sight_relief: 0.08,
         kick_up: 0.018,
@@ -233,11 +444,84 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
+    // A bullet hose: the weakest bullets at the highest rate, the tightest
+    // from the hip and the lightest to run with, but loose aimed and slow
+    // bullets: no use past a few metres. Its 45 rounds go in two seconds.
     Weapon {
-        name: "Shotgun",
+        name: "Hornet",
+        class: Class::Smg,
+        blurb: "A bullet hose: the steadiest from the hip and the fastest on its feet, no use past a few metres.",
+        damage: 10,
+        interval: 0.05,
+        auto: true,
+        burst: None,
+        pellets: 1,
+        magazine: 45,
+        reload: 1.6,
+        reload_per_round: false,
+        cycle: None,
+        speed: 140.0,
+        gravity: 5.5,
+        hip_spread: 0.019,
+        aim_spread: 0.012,
+        mobility: 1.08,
+        aim_rate: 17.0,
+        draw: 0.28,
+        range: (0.0, 10.0),
+        size: [0.04, 0.06, 0.2],
+        sight_relief: 0.08,
+        kick_up: 0.012,
+        kick_side: 0.009,
+        headshot: 1.5,
+        model: Some(Model {
+            path: "models/weapons/smg.glb",
+            sights: &[REFLEX, TWO_X],
+        }),
+        choke: None,
+    },
+    // A heavy SMG: a slower, bigger bullet that reaches further than the
+    // other two and holds steadier aimed, from a magazine of 25.
+    Weapon {
+        name: "Badger",
+        class: Class::Smg,
+        blurb: "Slower and harder-hitting: reaches further than the other SMGs, but 25 rounds don't last.",
+        damage: 18,
+        interval: 0.095,
+        auto: true,
+        burst: None,
+        pellets: 1,
+        magazine: 25,
+        reload: 1.5,
+        reload_per_round: false,
+        cycle: None,
+        speed: 175.0,
+        gravity: 4.5,
+        hip_spread: 0.027,
+        aim_spread: 0.004,
+        mobility: 1.03,
+        aim_rate: 15.0,
+        draw: 0.32,
+        range: (0.0, 25.0),
+        size: [0.04, 0.06, 0.2],
+        sight_relief: 0.08,
+        kick_up: 0.022,
+        kick_side: 0.006,
+        headshot: 1.7,
+        model: Some(Model {
+            path: "models/weapons/smg.glb",
+            sights: &[REFLEX, TWO_X],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- shotguns
+    Weapon {
+        name: "Thresher",
+        class: Class::Shotgun,
+        blurb: "A pump-action: two shots kill up close, and held aimed its spread chokes tight enough to reach.",
         damage: 12,
         interval: 0.8,
         auto: false,
+        burst: None,
         pellets: 9,
         magazine: 6,
         reload: 0.4,
@@ -248,6 +532,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.06,
         aim_spread: 0.045,
         mobility: 1.0,
+        aim_rate: 14.0,
+        draw: 0.35,
+        range: (0.0, 7.0),
         size: [0.05, 0.06, 0.29],
         sight_relief: 0.08,
         kick_up: 0.075,
@@ -262,14 +549,89 @@ pub const WEAPONS: [Weapon; 8] = [
             time: 0.5,
         }),
     },
-    // A semi-automatic marksman's rifle, between the rifle and the sniper: a
-    // shot to the head and one to the body kill through the armor every
-    // life starts with. Steady aimed, loose from the hip.
+    // A double barrel: ten pellets a barrel, 130 if they all hit, which
+    // kills anybody fresh from a spawn in one shot at arm's length; and the
+    // second barrel right after. Then it is broken open and loaded again,
+    // a shell at a time. Wide, and no choke: nothing past a few metres.
     Weapon {
-        name: "DMR",
+        name: "Mauler",
+        class: Class::Shotgun,
+        blurb: "Two barrels: one shot kills at arm's length, the second follows at once, then it must be loaded again.",
+        damage: 13,
+        interval: 0.22,
+        auto: false,
+        burst: None,
+        pellets: 10,
+        magazine: 2,
+        reload: 0.6,
+        reload_per_round: true,
+        cycle: None,
+        speed: 120.0,
+        gravity: 6.0,
+        hip_spread: 0.075,
+        aim_spread: 0.06,
+        mobility: 1.02,
+        aim_rate: 14.0,
+        draw: 0.32,
+        range: (0.0, 5.0),
+        size: [0.05, 0.06, 0.29],
+        sight_relief: 0.08,
+        kick_up: 0.1,
+        kick_side: 0.02,
+        headshot: 1.3,
+        model: Some(Model {
+            path: "models/weapons/Shotgun.glb",
+            sights: &[REFLEX, TWO_X],
+        }),
+        choke: None,
+    },
+    // Fully automatic from a drum: seven pellets a shot, three shots that
+    // all hit to kill, as fast as it fires; weaker each shot than the
+    // pump, heavier, and slow to load again.
+    Weapon {
+        name: "Squall",
+        class: Class::Shotgun,
+        blurb: "Fully automatic from a twelve-shell drum: keeps firing while held, but each shot is weaker and it is slow to load.",
+        damage: 8,
+        interval: 0.2,
+        auto: true,
+        burst: None,
+        pellets: 7,
+        magazine: 12,
+        reload: 2.6,
+        reload_per_round: false,
+        cycle: None,
+        speed: 125.0,
+        gravity: 6.0,
+        hip_spread: 0.065,
+        aim_spread: 0.05,
+        mobility: 0.96,
+        aim_rate: 13.0,
+        draw: 0.4,
+        range: (0.0, 6.0),
+        size: [0.05, 0.06, 0.29],
+        sight_relief: 0.08,
+        kick_up: 0.05,
+        kick_side: 0.02,
+        headshot: 1.4,
+        model: Some(Model {
+            path: "models/weapons/Shotgun.glb",
+            sights: &[REFLEX, TWO_X],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- marksman rifles
+    // Semi-automatic, between the rifles and the snipers: a shot to the
+    // head and one to the body kill through the armor every life starts
+    // with. Steady aimed, loose from the hip.
+    Weapon {
+        name: "Warden",
+        class: Class::Marksman,
+        blurb: "Semi-automatic and steady aimed: a head and a body shot kill. Loose from the hip.",
         damage: 45,
         interval: 0.28,
         auto: false,
+        burst: None,
         pellets: 1,
         magazine: 20,
         reload: 2.0,
@@ -280,6 +642,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.035,
         aim_spread: 0.0,
         mobility: 0.95,
+        aim_rate: 12.0,
+        draw: 0.4,
+        range: (15.0, 60.0),
         size: [0.035, 0.05, 0.38],
         sight_relief: 0.08,
         kick_up: 0.045,
@@ -291,11 +656,87 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
+    // Light and quick to fire: four body shots kill even through all the
+    // armor there is, two to the head through what a life starts with.
+    // Handles nearly like a rifle; doesn't take the scope.
     Weapon {
-        name: "Sniper",
+        name: "Ranger",
+        class: Class::Marksman,
+        blurb: "Light and quick-firing: four body shots or two to the head kill, and it handles almost like a rifle.",
+        damage: 38,
+        interval: 0.2,
+        auto: false,
+        burst: None,
+        pellets: 1,
+        magazine: 25,
+        reload: 1.8,
+        reload_per_round: false,
+        cycle: None,
+        speed: 290.0,
+        gravity: 3.8,
+        hip_spread: 0.026,
+        aim_spread: 0.0,
+        mobility: 0.99,
+        aim_rate: 14.0,
+        draw: 0.35,
+        range: (8.0, 45.0),
+        size: [0.035, 0.05, 0.38],
+        sight_relief: 0.08,
+        kick_up: 0.03,
+        kick_side: 0.008,
+        headshot: 1.8,
+        model: Some(Model {
+            path: "models/weapons/dmr.glb",
+            sights: &[REFLEX, TWO_X, THREE_X],
+        }),
+        choke: None,
+    },
+    // A heavy marksman's rifle: one shot to the head kills anybody fresh
+    // from a spawn, but ten rounds, a slow trigger, a hard kick, and slow
+    // to aim and to carry.
+    Weapon {
+        name: "Arbiter",
+        class: Class::Marksman,
+        blurb: "Heavy and semi-automatic: one head shot kills a fresh spawn, but it is slow to fire, aim and carry.",
+        damage: 58,
+        interval: 0.45,
+        auto: false,
+        burst: None,
+        pellets: 1,
+        magazine: 10,
+        reload: 2.4,
+        reload_per_round: false,
+        cycle: None,
+        speed: 380.0,
+        gravity: 3.0,
+        hip_spread: 0.045,
+        aim_spread: 0.0,
+        mobility: 0.92,
+        aim_rate: 10.0,
+        draw: 0.42,
+        range: (25.0, FAR),
+        size: [0.035, 0.05, 0.38],
+        sight_relief: 0.08,
+        kick_up: 0.07,
+        kick_side: 0.012,
+        headshot: 2.2,
+        model: Some(Model {
+            path: "models/weapons/dmr.glb",
+            sights: &[REFLEX, TWO_X, THREE_X, SCOPE],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- sniper rifles
+    // A bolt action: a head shot kills through all the armor there is, two
+    // body shots kill.
+    Weapon {
+        name: "Longbow",
+        class: Class::Sniper,
+        blurb: "A bolt-action: a head shot kills through any armor, and two to the body do.",
         damage: 90,
         interval: 1.2,
         auto: false,
+        burst: None,
         pellets: 1,
         magazine: 5,
         reload: 2.4,
@@ -306,6 +747,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.05,
         aim_spread: 0.0,
         mobility: 0.9,
+        aim_rate: 11.0,
+        draw: 0.45,
+        range: (25.0, FAR),
         size: [0.035, 0.05, 0.44],
         sight_relief: 0.08,
         kick_up: 0.1,
@@ -317,15 +761,89 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
-    // A belt-fed light machine gun: a hundred rounds a box, slower firing
-    // than the rifle but harder hitting (five body shots kill through the
-    // armor every life starts with, where the rifle takes seven). Heavy to
-    // run with, loose from the hip, kicks harder and slow to load again.
+    // A light bolt action to move with: quick to work, to aim and to carry,
+    // two body shots still kill, but a head shot only kills through the
+    // armor a life starts with, and the bullet drops more.
     Weapon {
-        name: "LMG",
+        name: "Mantis",
+        class: Class::Sniper,
+        blurb: "A light bolt-action: quick to work, aim and carry. Two body shots kill; a head shot can't beat extra armor.",
+        damage: 75,
+        interval: 0.85,
+        auto: false,
+        burst: None,
+        pellets: 1,
+        magazine: 6,
+        reload: 2.0,
+        reload_per_round: false,
+        cycle: Some(Cycle::Bolt),
+        speed: 350.0,
+        gravity: 3.6,
+        hip_spread: 0.035,
+        aim_spread: 0.0,
+        mobility: 0.98,
+        aim_rate: 16.0,
+        draw: 0.35,
+        range: (15.0, FAR),
+        size: [0.035, 0.05, 0.44],
+        sight_relief: 0.08,
+        kick_up: 0.08,
+        kick_side: 0.012,
+        headshot: 1.9,
+        model: Some(Model {
+            path: "models/weapons/sniper.glb",
+            sights: &[REFLEX, TWO_X, THREE_X, SCOPE],
+        }),
+        choke: None,
+    },
+    // An anti-materiel rifle: one body shot kills anybody fresh from a
+    // spawn (not through picked-up armor), and the bullet is the fastest
+    // and flattest there is. The slowest gun to carry, aim and fire, four
+    // rounds, and it kicks like nothing else.
+    Weapon {
+        name: "Goliath",
+        class: Class::Sniper,
+        blurb: "Anti-materiel: a body shot kills a fresh spawn and the bullet barely drops, but it is slow at everything.",
+        damage: 130,
+        interval: 1.6,
+        auto: false,
+        burst: None,
+        pellets: 1,
+        magazine: 4,
+        reload: 3.2,
+        reload_per_round: false,
+        cycle: Some(Cycle::Bolt),
+        speed: 520.0,
+        gravity: 2.0,
+        hip_spread: 0.07,
+        aim_spread: 0.0,
+        mobility: 0.84,
+        aim_rate: 8.0,
+        draw: 0.55,
+        range: (35.0, FAR),
+        size: [0.035, 0.05, 0.44],
+        sight_relief: 0.08,
+        kick_up: 0.16,
+        kick_side: 0.02,
+        headshot: 2.0,
+        model: Some(Model {
+            path: "models/weapons/sniper.glb",
+            sights: &[REFLEX, TWO_X, THREE_X, SCOPE],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- LMGs
+    // Belt-fed: a hundred rounds a box, slower firing than the Kestrel but
+    // harder hitting (five body shots kill, where the Kestrel takes seven).
+    // Heavy to run with, loose from the hip, kicks harder and slow to load.
+    Weapon {
+        name: "Anvil",
+        class: Class::Lmg,
+        blurb: "Belt-fed: a hundred rounds that hit harder than a rifle's. Heavy to run with and slow to load.",
         damage: 25,
         interval: 0.14,
         auto: true,
+        burst: None,
         pellets: 1,
         magazine: 100,
         reload: 3.8,
@@ -336,6 +854,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.035,
         aim_spread: 0.006,
         mobility: 0.86,
+        aim_rate: 10.0,
+        draw: 0.5,
+        range: (8.0, 45.0),
         size: [0.045, 0.06, 0.39],
         sight_relief: 0.08,
         kick_up: 0.02,
@@ -347,14 +868,86 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
+    // A light machine gun with a drum: the rifle's bullet, fast, from 75
+    // rounds. Lighter than the Anvil and quicker to load, looser aimed.
     Weapon {
-        name: "Pistol",
-        // A hand cannon: a body shot takes more than half a life and a head
-        // shot kills outright, but each shot is slow, kicks hard and the
-        // magazine holds seven.
+        name: "Torrent",
+        class: Class::Lmg,
+        blurb: "A light machine gun with a 75-round drum: fast-firing and lighter than the Anvil, looser at range.",
+        damage: 18,
+        interval: 0.085,
+        auto: true,
+        burst: None,
+        pellets: 1,
+        magazine: 75,
+        reload: 3.0,
+        reload_per_round: false,
+        cycle: None,
+        speed: 200.0,
+        gravity: 4.5,
+        hip_spread: 0.03,
+        aim_spread: 0.009,
+        mobility: 0.92,
+        aim_rate: 12.0,
+        draw: 0.42,
+        range: (3.0, 30.0),
+        size: [0.045, 0.06, 0.39],
+        sight_relief: 0.08,
+        kick_up: 0.016,
+        kick_side: 0.011,
+        headshot: 1.6,
+        model: Some(Model {
+            path: "models/weapons/lmg.glb",
+            sights: &[REFLEX, TWO_X, THREE_X],
+        }),
+        choke: None,
+    },
+    // A heavy machine gun: a big, fast bullet slowly, four body shots to
+    // kill, tight aimed out to long range. The slowest thing there is to
+    // move with or bring up to aim, and the longest to load.
+    Weapon {
+        name: "Mammoth",
+        class: Class::Lmg,
+        blurb: "A heavy machine gun: four body shots kill, accurate far out, but the slowest to move with or aim.",
+        damage: 34,
+        interval: 0.2,
+        auto: true,
+        burst: None,
+        pellets: 1,
+        magazine: 60,
+        reload: 4.4,
+        reload_per_round: false,
+        cycle: None,
+        speed: 300.0,
+        gravity: 3.0,
+        hip_spread: 0.045,
+        aim_spread: 0.003,
+        mobility: 0.8,
+        aim_rate: 8.0,
+        draw: 0.55,
+        range: (15.0, FAR),
+        size: [0.045, 0.06, 0.39],
+        sight_relief: 0.08,
+        kick_up: 0.024,
+        kick_side: 0.008,
+        headshot: 1.7,
+        model: Some(Model {
+            path: "models/weapons/lmg.glb",
+            sights: &[REFLEX, TWO_X, THREE_X],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- pistols
+    // A hand cannon: a body shot takes more than half a life, but each shot
+    // is slow, kicks hard and the magazine holds seven.
+    Weapon {
+        name: "Maul",
+        class: Class::Pistol,
+        blurb: "A hand cannon: a body shot takes more than half a life, but it is slow, kicks hard and holds seven.",
         damage: 55,
         interval: 0.4,
         auto: false,
+        burst: None,
         pellets: 1,
         magazine: 7,
         reload: 1.7,
@@ -365,6 +958,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.02,
         aim_spread: 0.0,
         mobility: 0.97,
+        aim_rate: 15.0,
+        draw: 0.3,
+        range: (0.0, 20.0),
         size: [0.035, 0.05, 0.19],
         sight_relief: 0.18,
         kick_up: 0.07,
@@ -377,11 +973,83 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
+    // A light service pistol: fifteen rounds as fast as you click, hardly
+    // any kick, the quickest thing to draw and aim, and light to run with.
+    Weapon {
+        name: "Jackal",
+        class: Class::Pistol,
+        blurb: "A light service pistol: fifteen rounds as fast as you click, the quickest to draw and aim.",
+        damage: 22,
+        interval: 0.12,
+        auto: false,
+        burst: None,
+        pellets: 1,
+        magazine: 15,
+        reload: 1.2,
+        reload_per_round: false,
+        cycle: None,
+        speed: 230.0,
+        gravity: 4.5,
+        hip_spread: 0.016,
+        aim_spread: 0.0,
+        mobility: 1.03,
+        aim_rate: 18.0,
+        draw: 0.22,
+        range: (0.0, 25.0),
+        size: [0.035, 0.05, 0.19],
+        sight_relief: 0.18,
+        kick_up: 0.025,
+        kick_side: 0.008,
+        headshot: 2.0,
+        model: Some(Model {
+            path: "models/weapons/pistol.glb",
+            sights: &[REFLEX, TWO_X],
+        }),
+        choke: None,
+    },
+    // A machine pistol: full auto from a pistol's frame, enough in its 22
+    // rounds for one fight up close if they hit. Climbs and wanders.
+    Weapon {
+        name: "Ferret",
+        class: Class::Pistol,
+        blurb: "A machine pistol: full auto in a pistol's frame. Twenty-two rounds win one fight up close, if they hit.",
+        damage: 12,
+        interval: 0.058,
+        auto: true,
+        burst: None,
+        pellets: 1,
+        magazine: 22,
+        reload: 1.4,
+        reload_per_round: false,
+        cycle: None,
+        speed: 150.0,
+        gravity: 5.0,
+        hip_spread: 0.03,
+        aim_spread: 0.016,
+        mobility: 1.04,
+        aim_rate: 17.0,
+        draw: 0.24,
+        range: (0.0, 8.0),
+        size: [0.035, 0.05, 0.19],
+        sight_relief: 0.18,
+        kick_up: 0.02,
+        kick_side: 0.014,
+        headshot: 1.5,
+        model: Some(Model {
+            path: "models/weapons/pistol.glb",
+            sights: &[REFLEX, TWO_X],
+        }),
+        choke: None,
+    },
+    // ---------------------------------------------------------------- the knife
     Weapon {
         name: "Knife",
+        class: Class::Melee,
+        blurb: "Kills in one stab, and you run fastest with it in hand.",
         damage: 150,
         interval: 0.2,
         auto: true,
+        burst: None,
         pellets: 0,
         magazine: 0,
         reload: 0.0,
@@ -392,6 +1060,9 @@ pub const WEAPONS: [Weapon; 8] = [
         hip_spread: 0.0,
         aim_spread: 0.0,
         mobility: 1.32,
+        aim_rate: 14.0,
+        draw: 0.35,
+        range: (0.0, KNIFE_RANGE),
         // Blade and handle together.
         size: [0.012, 0.04, 0.3],
         sight_relief: 0.08,
@@ -406,9 +1077,57 @@ pub const WEAPONS: [Weapon; 8] = [
     },
 ];
 
-/// Unknown ids are treated as the rifle.
+/// Unknown ids are treated as the Kestrel.
 pub fn weapon(id: WeaponId) -> &'static Weapon {
-    WEAPONS.get(id as usize).unwrap_or(&WEAPONS[RIFLE as usize])
+    WEAPONS.get(id as usize).unwrap_or(&WEAPONS[KESTREL as usize])
+}
+
+/// What it takes to get through somebody fresh from a spawn: their health
+/// and the armor every life starts with.
+pub const FRESH: i32 = crate::protocol::MAX_HEALTH + crate::protocol::START_ARMOR;
+
+impl Weapon {
+    /// Damage of a whole shot, every pellet hitting the body.
+    pub fn per_shot(&self) -> i32 {
+        self.damage * self.pellets.max(1) as i32
+    }
+
+    /// Shots that all hit the body (or all the head) to kill somebody fresh from a spawn.
+    pub fn shots_to_kill(&self, head: bool) -> u32 {
+        let per_shot = if head {
+            (self.damage as f32 * self.headshot).round() as i32 * self.pellets.max(1) as i32
+        } else {
+            self.per_shot()
+        };
+        ((FRESH + per_shot - 1) / per_shot.max(1)) as u32
+    }
+
+    /// Seconds from the shot before `shot` (counting from 0) to it: a burst's
+    /// rest after its last round.
+    fn gap_before(&self, shot: u32) -> f32 {
+        match &self.burst {
+            Some(burst) if shot % burst.rounds == 0 => burst.rest,
+            _ => self.interval,
+        }
+    }
+
+    /// Seconds from the first shot to the one that kills somebody fresh from a
+    /// spawn, every shot hitting the body, the trigger worked as fast as it goes.
+    pub fn time_to_kill(&self) -> f32 {
+        (1..self.shots_to_kill(false)).map(|shot| self.gap_before(shot)).sum()
+    }
+
+    /// Rounds a minute, held or clicked as fast as it goes (bursts' rests counted).
+    pub fn rounds_per_minute(&self) -> f32 {
+        let rounds = self.burst.as_ref().map_or(1, |burst| burst.rounds);
+        let cycle: f32 = (1..=rounds).map(|shot| self.gap_before(shot)).sum();
+        60.0 * rounds as f32 / cycle
+    }
+
+    /// Seconds to come nine tenths of the way up to the eye (see `aim_rate`).
+    pub fn aim_time(&self) -> f32 {
+        std::f32::consts::LN_10 / self.aim_rate
+    }
 }
 
 /// Damage one bullet (or stab) of this weapon deals.
@@ -447,14 +1166,90 @@ mod tests {
     #[test]
     fn the_table_is_consistent() {
         assert_eq!(WEAPONS[KNIFE as usize].name, "Knife");
-        assert_eq!(WEAPONS[PISTOL as usize].name, "Pistol");
+        assert_eq!(WEAPONS[KNIFE as usize].class, Class::Melee);
+        assert_eq!(KNIFE, GUN_COUNT);
         for gun in &WEAPONS[..GUN_COUNT as usize] {
             assert!(gun.pellets >= 1 && gun.magazine >= 1 && gun.speed > 50.0, "{}", gun.name);
             assert!(gun.aim_spread <= gun.hip_spread, "{}", gun.name);
+            assert!(gun.class != Class::Melee, "{}", gun.name);
+            assert!(gun.aim_rate > 0.0 && gun.draw > 0.0 && gun.range.0 < gun.range.1, "{}", gun.name);
             if let Some(choke) = &gun.choke {
                 assert!(choke.spread < gun.aim_spread && choke.time > 0.0, "{}", gun.name);
             }
+            if let Some(burst) = &gun.burst {
+                assert!(burst.rounds >= 2 && burst.rest > gun.interval && !gun.auto, "{}", gun.name);
+                assert_eq!(gun.magazine % burst.rounds, 0, "{}: bursts that don't fit the magazine", gun.name);
+            }
         }
+        // Names are what settings are saved by.
+        for (a, first) in WEAPONS.iter().enumerate() {
+            for second in &WEAPONS[a + 1..] {
+                assert!(!first.name.eq_ignore_ascii_case(second.name), "{} twice", first.name);
+            }
+        }
+    }
+
+    #[test]
+    fn each_class_has_three_guns_next_to_each_other_in_order() {
+        let mut next = 0;
+        for class in Class::GUNS {
+            let guns: Vec<WeaponId> = class.guns().collect();
+            assert_eq!(guns, vec![next, next + 1, next + 2], "{class:?}");
+            assert_eq!(class.first(), next);
+            next += 3;
+        }
+        assert_eq!(next, GUN_COUNT);
+    }
+
+    #[test]
+    fn the_guns_kill_in_the_hits_they_are_meant_to() {
+        let hits = [
+            (KESTREL, 7),
+            (HARRIER, 6),
+            (TALON, 4),
+            (WASP, 10),
+            (HORNET, 13),
+            (BADGER, 7),
+            (THRESHER, 2),
+            (MAULER, 1),
+            (SQUALL, 3),
+            (WARDEN, 3),
+            (RANGER, 4),
+            (ARBITER, 3),
+            (LONGBOW, 2),
+            (MANTIS, 2),
+            (GOLIATH, 1),
+            (ANVIL, 5),
+            (TORRENT, 7),
+            (MAMMOTH, 4),
+            (MAUL, 3),
+            (JACKAL, 6),
+            (FERRET, 11),
+        ];
+        for (gun, shots) in hits {
+            assert_eq!(weapon(gun).shots_to_kill(false), shots, "{}", weapon(gun).name);
+        }
+        // What the head shots are for.
+        assert!(hit_damage(ARBITER, true) >= 125, "a head shot kills a fresh spawn");
+        assert!(hit_damage(LONGBOW, true) >= 150, "through all the armor there is");
+        assert!((125..150).contains(&hit_damage(MANTIS, true)), "not through picked-up armor");
+        assert!(hit_damage(WARDEN, true) + hit_damage(WARDEN, false) >= 125);
+        assert!(2 * hit_damage(RANGER, true) >= 125);
+        assert!(hit_damage(GOLIATH, false) < 150, "picked-up armor saves you from a body shot");
+    }
+
+    #[test]
+    fn the_numbers_the_loadout_shows() {
+        let kestrel = weapon(KESTREL);
+        assert!((kestrel.time_to_kill() - 0.66).abs() < 1e-4);
+        assert!((kestrel.rounds_per_minute() - 545.45).abs() < 0.1);
+        // Two bursts: three rounds, the rest, three more.
+        let harrier = weapon(HARRIER);
+        assert!((harrier.time_to_kill() - (4.0 * 0.065 + 0.28)).abs() < 1e-4);
+        assert!((harrier.rounds_per_minute() - 60.0 * 3.0 / (2.0 * 0.065 + 0.28)).abs() < 0.1);
+        assert_eq!(weapon(MAULER).time_to_kill(), 0.0);
+        assert_eq!(weapon(LONGBOW).shots_to_kill(true), 1);
+        assert!((weapon(KESTREL).aim_time() - 0.1645).abs() < 1e-3);
     }
 
     #[test]

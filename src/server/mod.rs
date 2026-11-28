@@ -24,7 +24,7 @@ use crate::{
     nav::NavGrid,
     canvas::Canvas,
     protocol::*,
-    weapons::{self, DRAW_TIME, GUN_COUNT, IRON_SIGHTS, KNIFE, KNIFE_RANGE, SightId, WEAPONS, WeaponId, hit_damage, weapon},
+    weapons::{self, GUN_COUNT, IRON_SIGHTS, KNIFE, KNIFE_RANGE, SightId, WEAPONS, WeaponId, hit_damage, weapon},
 };
 
 mod bots;

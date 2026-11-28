@@ -19,7 +19,7 @@ use crate::{
     protocol::*,
     remote::{Gun, RemotePlayer, RemoteSystems},
     settings::{Action, ActionInput},
-    weapons::{Cycle, DRAW_TIME, KNIFE, KNIFE_RANGE, WeaponId, weapon},
+    weapons::{Cycle, KNIFE, KNIFE_RANGE, WeaponId, weapon},
     world::{GameMap, SharedAssets, ViewModel},
 };
 
@@ -260,8 +260,11 @@ fn fire(
                 player.last_gun = player.slot;
             }
             player.slot = slot;
-            player.draw = DRAW_TIME;
+            player.draw = weapon(player.weapon_id()).draw;
             player.reload = 0.0;
+            if let Some(gun) = player.guns.get_mut(slot) {
+                gun.burst = 0;
+            }
             own_sound(Sound::Draw);
         }
     }
@@ -317,7 +320,7 @@ fn fire(
                     gun.ammo += 1;
                     if gun.ammo < stats.magazine && !player.reload_stop {
                         player.reload = stats.reload;
-                    } else if player.reload_empty {
+                    } else if player.reload_empty && stats.cycle == Some(Cycle::Pump) {
                         // Nothing in the chamber yet: work the pump.
                         player.racking = true;
                         player.reload = RACK_TIME;
@@ -332,6 +335,7 @@ fn fire(
             && (player.guns[slot].ammo == 0 || input.just_pressed(Action::Reload))
         {
             player.reload = stats.reload;
+            player.guns[slot].burst = 0;
             player.reload_empty = player.guns[slot].ammo == 0;
             player.reload_stop = false;
             own_sound(Sound::Rustle);
@@ -422,7 +426,11 @@ fn fire(
         // A click that stops a round by round reload fires once it is done.
         *trigger_buffer = (*trigger_buffer - dt).max(0.0);
     }
-    let trigger = if stats.auto {
+    // A burst, once started, fires its rounds by itself.
+    let bursting = player.guns.get(slot).is_some_and(|gun| gun.burst > 0);
+    let trigger = if bursting {
+        true
+    } else if stats.auto {
         input.pressed(Action::Fire)
     } else {
         *trigger_buffer > 0.0
@@ -476,6 +484,16 @@ fn fire(
     }
     gun.ammo -= 1;
     gun.cooldown = stats.interval;
+    if let Some(burst) = &stats.burst {
+        if gun.burst == 0 {
+            gun.burst = burst.rounds;
+        }
+        gun.burst -= 1;
+        if gun.burst == 0 || gun.ammo == 0 {
+            gun.burst = 0;
+            gun.cooldown = burst.rest;
+        }
+    }
     player.recoil = 1.0;
 
     // Every bullet goes to a random point inside the spread cone.

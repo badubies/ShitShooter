@@ -216,7 +216,7 @@ impl Bot {
             retarget_in: 0.0,
             gun: 0,
             ammo: 0,
-            spare: weapons::PISTOL,
+            spare: weapons::MAUL,
             spare_ammo: 0,
             primary: 0,
             switch_in: 0.0,
@@ -349,16 +349,7 @@ pub(crate) fn aim_point(center: Vec3) -> Vec3 {
 
 /// The distances (metres) at which a bot reckons a weapon does best.
 pub(crate) fn bot_gun_band(gun: WeaponId) -> (f32, f32) {
-    match gun {
-        weapons::RIFLE => (5.0, 40.0),
-        weapons::SMG => (0.0, 15.0),
-        weapons::SHOTGUN => (0.0, 7.0),
-        weapons::DMR => (15.0, 60.0),
-        weapons::LMG => (8.0, 45.0),
-        weapons::SNIPER => (25.0, LONG_RANGE),
-        weapons::PISTOL => (0.0, 20.0),
-        _ => (0.0, weapons::KNIFE_RANGE),
-    }
+    weapon(gun).range
 }
 
 /// How well a weapon suits a fight `distance` away: 1 within its band,
@@ -777,7 +768,7 @@ pub(crate) fn bot_fight(
         std::mem::swap(&mut bot.ammo, &mut bot.spare_ammo);
         bot.reload = 0.0;
         bot.burst = 0;
-        bot.cooldown = DRAW_TIME;
+        bot.cooldown = weapon(bot.gun).draw;
         bot.switch_in = if enemy.is_some() { 1.0 } else { 0.5 };
     }
     let stats = weapon(bot.gun);
@@ -848,7 +839,16 @@ pub(crate) fn bot_fight(
 
     bot.ammo -= 1;
     bot.cooldown = stats.interval;
-    if stats.auto {
+    if let Some(burst) = &stats.burst {
+        // A burst gun's bursts, clicked a little slower than they could be.
+        if bot.burst == 0 {
+            bot.burst = burst.rounds;
+        }
+        bot.burst -= 1;
+        if bot.burst == 0 {
+            bot.cooldown = burst.rest + 0.05 + random_unit(rng) * 0.2;
+        }
+    } else if stats.auto {
         // Automatic guns go in bursts.
         if bot.burst == 0 {
             bot.burst = 3 + (next_random(rng) % 5) as u32;
@@ -1130,8 +1130,8 @@ mod tests {
         .unwrap();
         let mut player = server.new_player("Loader".into(), None);
         let mut bot = Bot::new();
-        bot.gun = weapons::SHOTGUN;
-        let stats = weapon(weapons::SHOTGUN);
+        bot.gun = weapons::THRESHER;
+        let stats = weapon(weapons::THRESHER);
         let mut rng = 1;
         let dt = 0.01;
         let mut loading_for = 0.0;
@@ -1219,20 +1219,23 @@ mod tests {
             assert!(picks.iter().all(|(a, b)| a != b && *a < GUN_COUNT && *b < GUN_COUNT));
             picks.iter().filter(|(primary, _)| guns.contains(primary)).count() as f32 / picks.len() as f32
         };
-        let long = [weapons::DMR, weapons::SNIPER];
-        let short = [weapons::SMG, weapons::SHOTGUN, weapons::PISTOL];
-        // The rifle and LMG suit close quarters too, so the short guns are
-        // about half the picks there, and the long ones few.
+        use crate::weapons::Class;
+        let of = |classes: &[Class]| -> Vec<WeaponId> { classes.iter().flat_map(|class| class.guns()).collect() };
+        let long = of(&[Class::Marksman, Class::Sniper]);
+        let short = of(&[Class::Smg, Class::Shotgun, Class::Pistol]);
+        // The rifles and LMGs suit close quarters too, so the short guns are
+        // about half the picks there, and the long ones few (the Ranger and
+        // the Mantis are made to do up close).
         assert!(share(10.0, &short) > 0.45, "close quarters: {}", share(10.0, &short));
-        assert!(share(10.0, &long) < 0.15, "close quarters: {}", share(10.0, &long));
-        assert!(share(10.0, &[weapons::SNIPER]) < 0.03);
+        assert!(share(10.0, &long) < 0.2, "close quarters: {}", share(10.0, &long));
+        assert!(share(10.0, &of(&[Class::Sniper])) < 0.05, "snipers close up: {}", share(10.0, &of(&[Class::Sniper])));
         assert!(share(55.0, &long) > 0.55, "open ground: {}", share(55.0, &long));
-        assert!(share(55.0, &[weapons::SHOTGUN]) < 0.02);
+        assert!(share(55.0, &of(&[Class::Shotgun])) < 0.02);
         // A sniper's second gun is for up close.
         let mut rng = 5;
         for _ in 0..200 {
             let (primary, secondary) = bot_loadout(65.0, &[], &mut rng);
-            if primary == weapons::SNIPER {
+            if weapon(primary).class == Class::Sniper {
                 assert!(bot_gun_band(secondary).0 < 10.0, "sniper with {}", weapon(secondary).name);
             }
         }
@@ -1244,17 +1247,17 @@ mod tests {
     #[test]
     fn bots_change_guns_for_the_fight() {
         let mut bot = Bot::new();
-        bot.gun = weapons::SNIPER;
+        bot.gun = weapons::LONGBOW;
         bot.ammo = weapon(bot.gun).magazine;
-        bot.spare = weapons::PISTOL;
+        bot.spare = weapons::MAUL;
         bot.spare_ammo = weapon(bot.spare).magazine;
-        bot.primary = weapons::SNIPER;
+        bot.primary = weapons::LONGBOW;
         assert!(!bot_wants_spare(&bot, Some(50.0)), "pistol for a far fight");
         assert!(bot_wants_spare(&bot, Some(4.0)), "sniper up close");
         assert!(!bot_wants_spare(&bot, None), "both loaded, first in hand");
-        bot.gun = weapons::RIFLE;
-        bot.primary = weapons::RIFLE;
-        bot.spare = weapons::SMG;
+        bot.gun = weapons::KESTREL;
+        bot.primary = weapons::KESTREL;
+        bot.spare = weapons::WASP;
         assert!(!bot_wants_spare(&bot, Some(10.0)), "swapping between two that both do");
         bot.ammo = 0;
         assert!(bot_wants_spare(&bot, Some(10.0)), "reloading with an enemy close");
@@ -1362,7 +1365,7 @@ mod tests {
             let victim = server.players.get_mut(&1000).unwrap();
             victim.pos = victim_pos;
             victim.armor = 0;
-            server.damage(1000, bot, 1000, weapons::RIFLE);
+            server.damage(1000, bot, 1000, weapons::KESTREL);
             assert!(!server.players[&1000].alive);
             if noise {
                 server.make_noise(1000, victim_pos + Vec3::X * 20.0, NoiseKind::Shot);
@@ -1520,7 +1523,7 @@ mod tests {
         player.yaw = 0.0;
         player.pitch = 0.0;
         let mut bot = Bot::new();
-        bot.gun = weapons::SMG;
+        bot.gun = weapons::WASP;
         bot.ammo = weapon(bot.gun).magazine;
         // Long settled on them, running to the right (+x) at 7 m/s.
         bot.sight = 10.0;

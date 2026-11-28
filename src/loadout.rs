@@ -35,7 +35,9 @@ use crate::{
     protocol::{GRENADE_KINDS, GrenadeKind, grenade},
     settings::{Action, Settings},
     ui::{self, DIM, KeyHint, TEXT, label, section, set_text},
-    weapons::{GUN_COUNT, IRON_SIGHTS, KNIFE, SightId, WeaponId, sight, sight_on, sights_for, takes_sights, weapon},
+    weapons::{
+        Class, FAR, GUN_COUNT, IRON_SIGHTS, KNIFE, SightId, Weapon, WeaponId, sight, sight_on, sights_for, takes_sights, weapon,
+    },
     world::GRENADE_MODELS,
 };
 
@@ -83,6 +85,7 @@ impl Plugin for LoadoutPlugin {
                     update_choice_texts,
                     update_loadout_keys,
                     show_stage,
+                    show_stats,
                 )
                     .chain(),
             );
@@ -223,7 +226,8 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut images: Res
 
     let mut thumbnails = HashMap::new();
     for (index, preview) in previews.into_iter().enumerate() {
-        let layer = RenderLayers::layer(STAGE_LAYER + 1 + index);
+        // Past the 64 a `layer` can make: there is one for every gun with each sight.
+        let layer = RenderLayers::none().with(STAGE_LAYER + 1 + index);
         let at = PREVIEW_ORIGIN + Vec3::new(0.0, 0.0, 4.0 * (index + 1) as f32);
         let subject = commands
             .spawn((Transform::from_translation(at), Visibility::default(), Propagate(layer.clone())))
@@ -539,7 +543,292 @@ fn stage_view() -> impl Bundle {
     )
 }
 
-/// A small box with the key an action is bound to.
+/// ---------------------------------------------------------------- the stats
+
+/// The gun on the stage's class, what it is good and bad at, and a bar for
+/// each of `STATS`. Hidden for a grenade or the knife.
+#[derive(Component)]
+struct StatsPanel;
+#[derive(Component)]
+struct StatsClass;
+#[derive(Component)]
+struct StatsBlurb;
+/// The filled part of a stat's bar, its value, and a tick on the bar where
+/// the gun in the slot is, when the stage shows another.
+#[derive(Component)]
+struct StatFill(usize);
+#[derive(Component)]
+struct StatValue(usize);
+#[derive(Component)]
+struct StatMark(usize);
+
+/// What the stats panel shows of a gun: a name, a bar (longer is better)
+/// and its value in words.
+struct Stat {
+    name: &'static str,
+    /// What the bars are drawn by, bigger better: each gun's bar is where it
+    /// falls between the guns lowest and highest in it.
+    measure: fn(&Weapon) -> f32,
+    value: fn(&Weapon) -> String,
+}
+
+const STATS: [Stat; 9] = [
+    Stat {
+        name: "Damage",
+        measure: |gun| (gun.per_shot() as f32).ln(),
+        value: |gun| match gun.pellets {
+            1 => format!("{}", gun.damage),
+            pellets => format!("{pellets} × {}", gun.damage),
+        },
+    },
+    Stat {
+        name: "Kills in",
+        // From the first shot to the last, plus a little, so that a gun
+        // that kills in one is not off the end.
+        measure: |gun| -(gun.time_to_kill() + 0.1).ln(),
+        value: |gun| match gun.shots_to_kill(false) {
+            1 => "1 hit".to_string(),
+            hits => format!("{hits} hits, {:.2} s", gun.time_to_kill()),
+        },
+    },
+    Stat {
+        name: "Fire rate",
+        measure: |gun| gun.rounds_per_minute().ln(),
+        value: |gun| match &gun.burst {
+            Some(burst) => format!("{}-round bursts", burst.rounds),
+            None if gun.auto => format!("{:.0} rpm", gun.rounds_per_minute()),
+            None => format!("{:.0} rpm, semi", gun.rounds_per_minute()),
+        },
+    },
+    Stat {
+        name: "Range",
+        measure: |gun| gun.range.1,
+        value: |gun| {
+            if gun.range.1 >= FAR {
+                format!("{:.0} m and on", gun.range.0)
+            } else {
+                format!("{:.0} to {:.0} m", gun.range.0, gun.range.1)
+            }
+        },
+    },
+    Stat {
+        name: "Accuracy",
+        // Aimed spread counts most; from the hip, a little.
+        measure: |gun| -(gun.aim_spread + 0.15 * gun.hip_spread + 0.002).ln(),
+        value: |gun| {
+            if gun.aim_spread == 0.0 {
+                "pinpoint aimed".to_string()
+            } else {
+                format!("{:.1} m wide at 50 m", 2.0 * 50.0 * gun.aim_spread)
+            }
+        },
+    },
+    Stat {
+        name: "Control",
+        measure: |gun| -(gun.kick_up + 0.5 * gun.kick_side).ln(),
+        value: |gun| {
+            match gun.kick_up {
+                kick if kick < 0.015 => "light kick",
+                kick if kick < 0.03 => "kicks",
+                kick if kick < 0.08 => "kicks hard",
+                _ => "kicks very hard",
+            }
+            .to_string()
+        },
+    },
+    Stat {
+        name: "Handling",
+        measure: |gun| -(gun.aim_time() + gun.draw),
+        value: |gun| format!("aims in {:.2} s", gun.aim_time()),
+    },
+    Stat {
+        name: "Mobility",
+        measure: |gun| gun.mobility,
+        value: |gun| format!("{:.0}% speed", gun.mobility * 100.0),
+    },
+    Stat {
+        name: "Magazine",
+        // Rounds, less a little for the time it takes to fill.
+        measure: |gun| {
+            let fill = if gun.reload_per_round { gun.reload * gun.magazine as f32 } else { gun.reload };
+            (gun.magazine as f32).ln() - 0.15 * fill
+        },
+        value: |gun| {
+            if gun.reload_per_round {
+                format!("{}, {:.1} s a shell", gun.magazine, gun.reload)
+            } else {
+                format!("{}, {:.1} s reload", gun.magazine, gun.reload)
+            }
+        },
+    },
+];
+
+/// Where a gun falls in a stat between the guns lowest and highest in it,
+/// from a sliver (lowest) to full (highest).
+fn stat_bar(stat: &Stat, gun: WeaponId) -> f32 {
+    let measure = |id: WeaponId| (stat.measure)(weapon(id));
+    let (low, high) = (0..GUN_COUNT).map(measure).fold((f32::MAX, f32::MIN), |(low, high), m| (low.min(m), high.max(m)));
+    let share = if high > low { (measure(gun) - low) / (high - low) } else { 1.0 };
+    0.06 + 0.94 * share.clamp(0.0, 1.0)
+}
+
+fn stats_panel() -> impl Bundle {
+    (
+        StatsPanel,
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: px(5),
+            margin: UiRect::top(px(2)),
+            ..default()
+        },
+        Pickable::IGNORE,
+        Children::spawn((
+            Spawn((StatsClass, ui::weighted("", 11.0, 700, ui::ACCENT), Pickable::IGNORE)),
+            Spawn((
+                StatsBlurb,
+                label("", 13.0, DIM),
+                Node {
+                    margin: UiRect::bottom(px(4)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            )),
+            SpawnIter((0..STATS.len()).map(stat_row)),
+        )),
+    )
+}
+
+fn stat_row(index: usize) -> impl Bundle {
+    (
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![
+            (
+                label(STATS[index].name, 12.0, DIM),
+                Node {
+                    width: px(64),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ),
+            (
+                Node {
+                    flex_grow: 1.0,
+                    height: px(6),
+                    border_radius: BorderRadius::all(px(3)),
+                    ..default()
+                },
+                BackgroundColor(ui::FIELD),
+                Pickable::IGNORE,
+                children![
+                    (
+                        StatFill(index),
+                        Node {
+                            width: percent(0),
+                            height: percent(100),
+                            border_radius: BorderRadius::all(px(3)),
+                            ..default()
+                        },
+                        BackgroundColor(ui::ACCENT),
+                        Pickable::IGNORE,
+                    ),
+                    (
+                        StatMark(index),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(2),
+                            top: px(-3),
+                            bottom: px(-3),
+                            ..default()
+                        },
+                        BackgroundColor(TEXT),
+                        Visibility::Hidden,
+                        Pickable::IGNORE,
+                    ),
+                ],
+            ),
+            (
+                StatValue(index),
+                label("", 12.0, TEXT),
+                Node {
+                    width: px(126),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ),
+        ],
+    )
+}
+
+/// Fills in the stats of the gun on the stage, with a tick on each bar where
+/// the gun in the slot is when that is another.
+fn show_stats(
+    settings: Res<Settings>,
+    focus: Res<LoadoutFocus>,
+    mut shown: Local<Option<(Preview, Option<WeaponId>)>>,
+    mut panels: Query<&mut Node, With<StatsPanel>>,
+    mut texts: ParamSet<(
+        Query<&mut Text, With<StatsClass>>,
+        Query<&mut Text, With<StatsBlurb>>,
+        Query<(&StatValue, &mut Text)>,
+    )>,
+    mut fills: Query<(&StatFill, &mut Node), Without<StatsPanel>>,
+    mut marks: Query<(&StatMark, &mut Node, &mut Visibility), (Without<StatsPanel>, Without<StatFill>)>,
+    added: Query<(), Added<StatsPanel>>,
+) {
+    let preview = focus.hover.unwrap_or_else(|| focus.slot.preview(&settings));
+    let in_slot = match focus.slot {
+        Slot::Gun(slot) => Some(settings.gun(slot)),
+        Slot::Grenade => None,
+    };
+    if *shown == Some((preview, in_slot)) && added.is_empty() {
+        return;
+    }
+    *shown = Some((preview, in_slot));
+    let gun = match preview {
+        Preview::Gun(gun, _) if gun < GUN_COUNT => Some(gun),
+        _ => None,
+    };
+    for mut node in &mut panels {
+        node.display = if gun.is_some() { Display::Flex } else { Display::None };
+    }
+    let Some(gun) = gun else {
+        return;
+    };
+    let stats = weapon(gun);
+    for mut text in &mut texts.p0() {
+        set_text(&mut text, stats.class.name().to_uppercase());
+    }
+    for mut text in &mut texts.p1() {
+        set_text(&mut text, stats.blurb.to_string());
+    }
+    for (value, mut text) in &mut texts.p2() {
+        set_text(&mut text, (STATS[value.0].value)(stats));
+    }
+    for (fill, mut node) in &mut fills {
+        node.width = percent(stat_bar(&STATS[fill.0], gun) * 100.0);
+    }
+    let compare = in_slot.filter(|other| *other != gun);
+    for (mark, mut node, mut visibility) in &mut marks {
+        match compare {
+            Some(other) => {
+                node.left = percent(stat_bar(&STATS[mark.0], other) * 100.0);
+                visibility.set_if_neq(Visibility::Inherited);
+            }
+            None => {
+                visibility.set_if_neq(Visibility::Hidden);
+            }
+        }
+    }
+}
+
+// A small box with the key an action is bound to.
 fn key_chip(action: Action) -> impl Bundle {
     (
         Node {
@@ -677,6 +966,10 @@ pub struct LoadoutScreen {
     pub open: bool,
     /// The slot whose choices show.
     slot: Slot,
+    /// The class whose guns show, picked by its tab while the slot held the
+    /// gun with it. Otherwise (or once that gun is changed) it is the class
+    /// of the gun in the slot.
+    browsing: Option<(Class, WeaponId)>,
 }
 
 impl Default for LoadoutScreen {
@@ -684,6 +977,18 @@ impl Default for LoadoutScreen {
         LoadoutScreen {
             open: false,
             slot: Slot::Gun(0),
+            browsing: None,
+        }
+    }
+}
+
+impl LoadoutScreen {
+    /// The class whose guns show for a gun slot.
+    fn class_shown(&self, settings: &Settings, slot: usize) -> Class {
+        let gun = settings.gun(slot);
+        match self.browsing {
+            Some((class, with)) if with == gun => class,
+            _ => weapon(gun).class,
         }
     }
 }
@@ -698,6 +1003,8 @@ pub fn on_open_loadout(_: On<Activate>, mut screen: ResMut<LoadoutScreen>) {
 pub enum Choice {
     /// Shows a slot's choices.
     Slot(Slot),
+    /// Shows a class's guns for slot 0 or 1.
+    Class(usize, Class),
     /// A gun for slot 0 or 1.
     Gun(usize, WeaponId),
     /// A sight for the gun in slot 0 or 1.
@@ -710,15 +1017,21 @@ impl Choice {
     fn preview(self, settings: &Settings) -> Preview {
         match self {
             Choice::Slot(slot) => slot.preview(settings),
+            // The gun in the slot if it is one of the class's, or else the first.
+            Choice::Class(slot, class) => {
+                let gun = Some(settings.gun(slot)).filter(|gun| weapon(*gun).class == class).unwrap_or(class.first());
+                Preview::gun(gun, settings.sight_for(gun))
+            }
             Choice::Gun(_, gun) => Preview::gun(gun, settings.sight_for(gun)),
             Choice::Sight(slot, sight) => Preview::gun(settings.gun(slot), sight),
             Choice::Grenade(kind) => Preview::Grenade(kind),
         }
     }
 
-    fn picked(self, settings: &Settings, showing: Slot) -> bool {
+    fn picked(self, settings: &Settings, screen: &LoadoutScreen) -> bool {
         match self {
-            Choice::Slot(slot) => slot == showing,
+            Choice::Slot(slot) => slot == screen.slot,
+            Choice::Class(slot, class) => screen.class_shown(settings, slot) == class,
             Choice::Gun(slot, gun) => settings.gun(slot) == gun,
             Choice::Sight(slot, sight) => settings.sight_for(settings.gun(slot)) == sight,
             Choice::Grenade(kind) => settings.grenade == kind,
@@ -733,7 +1046,7 @@ impl Choice {
     /// How it looks when not picked.
     fn rest_kind(self) -> ui::ButtonKind {
         match self {
-            Choice::Sight(..) => ui::ButtonKind::Normal,
+            Choice::Sight(..) | Choice::Class(..) => ui::ButtonKind::Normal,
             _ => ui::ButtonKind::Tile,
         }
     }
@@ -741,11 +1054,11 @@ impl Choice {
 
 #[derive(Component)]
 struct ScreenRoot;
-/// Where the cards for the slot picked go; rebuilt when the slot, or the gun
-/// in it (whose sights show), changes.
+/// Where the cards for the slot picked go; rebuilt when the slot, the class
+/// browsed, or the gun in it (whose sights show) changes.
 #[derive(Component, Default)]
 struct ChoicesPanel {
-    shown: Option<(Slot, WeaponId)>,
+    shown: Option<(Slot, Option<Class>, WeaponId)>,
     /// Smaller cards, for the death screen.
     compact: bool,
 }
@@ -777,7 +1090,7 @@ fn escape_key(
 /// Puts the screen up when it is opened, and takes it down when it is closed.
 fn sync_screen(
     mut commands: Commands,
-    screen: Res<LoadoutScreen>,
+    mut screen: ResMut<LoadoutScreen>,
     mut focus: ResMut<LoadoutFocus>,
     mut input_focus: ResMut<bevy::input_focus::InputFocus>,
     roots: Query<Entity, With<ScreenRoot>>,
@@ -787,6 +1100,7 @@ fn sync_screen(
             // Otherwise a menu text field behind it keeps taking the typing.
             input_focus.clear();
             focus.slot = screen.slot;
+            screen.browsing = None;
             commands.spawn(screen_bundle());
         }
         (false, Some(root)) => {
@@ -843,6 +1157,8 @@ fn screen_bundle() -> impl Bundle {
                             },
                             children![label("In a match, changes apply the next time you spawn.", 14.0, DIM)],
                         ),
+                        // Up here, to leave the panels below the height of the screen.
+                        (ui::primary_button("Done"), observe(close)),
                     ],
                 ),
                 (
@@ -895,16 +1211,9 @@ fn screen_bundle() -> impl Bundle {
                             BackgroundColor(ui::PANEL),
                             BorderColor::all(ui::PANEL_EDGE),
                             ui::soft_shadow(),
-                            children![section("Preview"), stage_view()],
+                            children![section("Preview"), stage_view(), stats_panel()],
                         ),
                     ],
-                ),
-                (
-                    Node {
-                        justify_content: JustifyContent::FlexEnd,
-                        ..default()
-                    },
-                    children![(ui::primary_button("Done"), observe(close))],
                 ),
             ],
         )],
@@ -1049,7 +1358,12 @@ fn on_choice(
     let slot = match choice {
         Choice::Slot(slot) => {
             screen.slot = slot;
+            screen.browsing = None;
             focus.slot = slot;
+            return;
+        }
+        Choice::Class(slot, class) => {
+            screen.browsing = Some((class, settings.gun(slot)));
             return;
         }
         Choice::Gun(slot, gun) => {
@@ -1078,16 +1392,16 @@ fn fill_choices(
     settings: Res<Settings>,
     mut panels: Query<(Entity, &mut ChoicesPanel)>,
 ) {
-    let gun = match screen.slot {
-        Slot::Gun(slot) => settings.gun(slot),
-        Slot::Grenade => WeaponId::MAX,
+    let (gun, class) = match screen.slot {
+        Slot::Gun(slot) => (settings.gun(slot), Some(screen.class_shown(&settings, slot))),
+        Slot::Grenade => (WeaponId::MAX, None),
     };
     for (entity, mut panel) in &mut panels {
         let compact = panel.compact;
-        if panel.shown == Some((screen.slot, gun)) {
+        if panel.shown == Some((screen.slot, class, gun)) {
             continue;
         }
-        panel.shown = Some((screen.slot, gun));
+        panel.shown = Some((screen.slot, class, gun));
         commands.entity(entity).despawn_children().with_children(|panel| {
             let row = || Node {
                 column_gap: px(10),
@@ -1098,8 +1412,23 @@ fn fill_choices(
                     if !compact {
                         panel.spawn(section(&format!("Gun in slot {}", slot + 1)));
                     }
+                    // A tab for each class, then the cards for the guns of the one picked.
+                    panel
+                        .spawn(Node {
+                            column_gap: px(6),
+                            row_gap: px(6),
+                            flex_wrap: FlexWrap::Wrap,
+                            ..default()
+                        })
+                        .with_children(|tabs| {
+                            for class in Class::GUNS {
+                                let choice = Choice::Class(slot, class);
+                                tabs.spawn((choice, ui::small_button(class.tab()), observe(on_choice)));
+                            }
+                        });
+                    let class = class.unwrap_or(Class::Rifle);
                     panel.spawn(row()).with_children(|cards| {
-                        for choice in (0..GUN_COUNT).map(|gun| Choice::Gun(slot, gun)) {
+                        for choice in class.guns().map(|gun| Choice::Gun(slot, gun)) {
                             let blocked = choice.blocked(&settings);
                             let Choice::Gun(_, id) = choice else { continue };
                             let note = if blocked { format!("In slot {}", 2 - slot) } else { String::new() };
@@ -1166,7 +1495,7 @@ fn style_choices(
     mut images: Query<(&ChoiceImage, &mut ImageNode)>,
 ) {
     for (choice, mut kind, mut border) in &mut choices {
-        let wanted = if choice.picked(&settings, screen.slot) { ui::ButtonKind::Picked } else { choice.rest_kind() };
+        let wanted = if choice.picked(&settings, &screen) { ui::ButtonKind::Picked } else { choice.rest_kind() };
         if *kind != wanted {
             *kind = wanted;
             *border = BorderColor::all(wanted.edge());

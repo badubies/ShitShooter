@@ -339,7 +339,7 @@ mod tests {
         server.bullets.extend((0..9).map(|_| BotBullet {
             shooter: bot,
             team,
-            weapon: weapons::SHOTGUN,
+            weapon: weapons::THRESHER,
             pos: target + Vec3::Z * 1.0,
             vel: Vec3::NEG_Z * 130.0,
             age: 0.0,

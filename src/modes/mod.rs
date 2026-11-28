@@ -503,14 +503,14 @@ mod tests {
 
     #[test]
     fn a_kit_allows_only_what_is_in_it() {
-        use crate::weapons::{RIFLE, SNIPER};
+        use crate::weapons::{KESTREL, LONGBOW};
         let standard = Kit::standard();
-        assert!(standard.allows(RIFLE) && standard.allows(SNIPER) && standard.allows(KNIFE));
+        assert!(standard.allows(KESTREL) && standard.allows(LONGBOW) && standard.allows(KNIFE));
         assert!(!standard.allows(crate::weapons::GRENADE), "a grenade is thrown, not fired");
         let unarmed = Kit::unarmed();
-        assert!(!unarmed.allows(RIFLE) && !unarmed.allows(KNIFE) && !unarmed.grenades);
-        let sniper = Kit { guns: Guns::Only(vec![SNIPER]), knife: false, ..Kit::standard() };
-        assert!(sniper.allows(SNIPER) && !sniper.allows(RIFLE) && !sniper.allows(KNIFE));
+        assert!(!unarmed.allows(KESTREL) && !unarmed.allows(KNIFE) && !unarmed.grenades);
+        let sniper = Kit { guns: Guns::Only(vec![LONGBOW]), knife: false, ..Kit::standard() };
+        assert!(sniper.allows(LONGBOW) && !sniper.allows(KESTREL) && !sniper.allows(KNIFE));
     }
 
     #[test]

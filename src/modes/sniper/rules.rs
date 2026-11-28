@@ -12,7 +12,7 @@ use crate::{
     movement::{MOVES_RUNNER, MOVES_SNIPER},
     protocol::{PlayerId, Winner},
     server::Server,
-    weapons::SNIPER,
+    weapons::LONGBOW,
 };
 
 pub const RULES: Rules = Rules {
@@ -98,7 +98,7 @@ fn assign_roles(server: &mut Server) {
 fn kit(server: &Server, id: PlayerId) -> Kit {
     if server.players.get(&id).is_some_and(|player| player.role == ROLE_SNIPER) {
         Kit {
-            guns: Guns::Only(vec![SNIPER]),
+            guns: Guns::Only(vec![LONGBOW]),
             knife: false,
             grenades: false,
             armor: 0,
@@ -262,7 +262,7 @@ mod tests {
         map::{Block, Map, PLAYER_HALF, Spawn},
         protocol::*,
         server::{Phase, ServerSettings},
-        weapons::{RIFLE, WeaponId},
+        weapons::{KESTREL, WeaponId},
     };
 
     /// A long floor: runners come in at one end, the sniper stands at the
@@ -377,7 +377,7 @@ mod tests {
         let sniper = sniper_of(&server);
         let runner = runners(&server)[0];
         let victim = runners(&server)[1];
-        assert_eq!(server.players[&sniper].kit.guns, Guns::Only(vec![SNIPER]));
+        assert_eq!(server.players[&sniper].kit.guns, Guns::Only(vec![LONGBOW]));
         assert_eq!(server.players[&runner].kit.guns, Guns::None);
         // The sniper is on the platform, the runners far from it.
         assert!(server.players[&sniper].pos.z < -100.0 && server.players[&runner].pos.z > 0.0);
@@ -388,14 +388,14 @@ mod tests {
             server.handle_message(shooter, ClientMsg::Hit { victim, weapon, headshot: true });
         };
         // A runner has no gun to fire, and no knife.
-        shoot(&mut server, runner, RIFLE);
-        shoot(&mut server, runner, SNIPER);
+        shoot(&mut server, runner, KESTREL);
+        shoot(&mut server, runner, LONGBOW);
         shoot(&mut server, runner, crate::weapons::KNIFE);
         assert!(server.players[&victim].alive && server.players[&victim].health == RUNNER_HEALTH);
         // The sniper has no other gun than the rifle.
-        shoot(&mut server, sniper, RIFLE);
+        shoot(&mut server, sniper, KESTREL);
         assert!(server.players[&victim].alive && server.players[&victim].health == RUNNER_HEALTH);
-        shoot(&mut server, sniper, SNIPER);
+        shoot(&mut server, sniper, LONGBOW);
         assert!(!server.players[&victim].alive, "the rifle does take a runner out");
         // Nor a grenade.
         server.handle_message(sniper, ClientMsg::Cook);
@@ -409,12 +409,12 @@ mod tests {
         let (mut server, _) = sniper_match(3);
         let sniper = sniper_of(&server);
         let runner = runners(&server)[0];
-        let body = crate::weapons::weapon(SNIPER).damage;
-        server.damage(runner, sniper, body, SNIPER);
+        let body = crate::weapons::weapon(LONGBOW).damage;
+        server.damage(runner, sniper, body, LONGBOW);
         assert!(server.players[&runner].alive);
         pass(&mut server, crate::protocol::REGEN_DELAY + 10.0);
         assert_eq!(server.players[&runner].health, RUNNER_HEALTH - body);
-        server.damage(runner, sniper, body, SNIPER);
+        server.damage(runner, sniper, body, LONGBOW);
         assert!(!server.players[&runner].alive);
     }
 
@@ -423,7 +423,7 @@ mod tests {
         let (mut server, _) = sniper_match(3);
         let sniper = sniper_of(&server);
         let shot = runners(&server)[0];
-        server.damage(shot, sniper, 500, SNIPER);
+        server.damage(shot, sniper, 500, LONGBOW);
         assert!(!server.players[&shot].alive);
         assert_eq!(server.players[&sniper].kills, 1);
         // Neither the wait nor asking brings them back.
@@ -462,7 +462,7 @@ mod tests {
         let (mut server, _) = sniper_match(3);
         let sniper = sniper_of(&server);
         for runner in runners(&server) {
-            server.damage(runner, sniper, 500, SNIPER);
+            server.damage(runner, sniper, 500, LONGBOW);
         }
         pass(&mut server, 0.1);
         assert!(between(&server));

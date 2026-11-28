@@ -104,7 +104,7 @@ impl Server {
             bot.spare = secondary;
             bot.spare_ammo = weapon(secondary).magazine;
             bot.primary = primary;
-            bot.cooldown = DRAW_TIME;
+            bot.cooldown = weapon(primary).draw;
             player.weapon = primary;
         }
         self.broadcast(&ServerMsg::Spawn {

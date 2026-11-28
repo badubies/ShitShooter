@@ -31,7 +31,9 @@ use crate::{
     player::Controls,
     protocol::{FRAG, GRENADE_KINDS, GRENADES, GrenadeKind},
     weapons::{
-        DMR, GUN_COUNT, IRON_SIGHTS, PISTOL, REFLEX, RIFLE, SCOPE, SIGHTS, SNIPER, SightId, TWO_X, WeaponId, next_gun,
+        ANVIL, GUN_COUNT, IRON_SIGHTS, KESTREL, LONGBOW, MAUL, REFLEX, SCOPE, SIGHTS, SightId, THREE_X, THRESHER, TWO_X, WARDEN, WASP,
+        WeaponId,
+        next_gun,
         sight, step_gun, sight_on, sights_for, takes_sights, weapon,
     },
     ui::{self, ACCENT, BUTTON, DIM, TEXT},
@@ -328,8 +330,8 @@ impl Default for Settings {
             fullscreen: false,
             show_minimap: true,
             show_grenade_path: true,
-            primary: RIFLE,
-            secondary: PISTOL,
+            primary: KESTREL,
+            secondary: MAUL,
             sights: default_sights(),
             grenade: FRAG,
             graphics: Graphics::default(),
@@ -687,18 +689,44 @@ impl Settings {
     }
 }
 
-/// The rifle comes with the reflex, the DMR with the 2x and the sniper with a
-/// scope; every other gun with its iron sights.
+/// The rifles come with a sight for the range they are best at, the snipers
+/// with a scope; every other gun with its iron sights.
 fn default_sights() -> [SightId; GUN_COUNT as usize] {
+    use crate::weapons::{ARBITER, GOLIATH, HARRIER, MAMMOTH, MANTIS, RANGER, TALON};
     let mut sights = [IRON_SIGHTS; GUN_COUNT as usize];
-    sights[RIFLE as usize] = REFLEX;
-    sights[DMR as usize] = TWO_X;
-    sights[SNIPER as usize] = SCOPE;
+    for (gun, sight) in [
+        (KESTREL, REFLEX),
+        (HARRIER, TWO_X),
+        (TALON, REFLEX),
+        (WARDEN, TWO_X),
+        (RANGER, REFLEX),
+        (ARBITER, THREE_X),
+        (LONGBOW, SCOPE),
+        (MANTIS, SCOPE),
+        (GOLIATH, SCOPE),
+        (MAMMOTH, TWO_X),
+    ] {
+        sights[gun as usize] = sight;
+    }
     sights
 }
 
+/// What the guns were called before they had names of their own, so that a
+/// settings file from then keeps its loadout and sights.
+pub const OLD_NAMES: [(&str, WeaponId); 7] = [
+    ("Rifle", KESTREL),
+    ("SMG", WASP),
+    ("Shotgun", THRESHER),
+    ("DMR", WARDEN),
+    ("Sniper", LONGBOW),
+    ("LMG", ANVIL),
+    ("Pistol", MAUL),
+];
+
 fn gun_named(name: &str) -> Option<WeaponId> {
-    (0..GUN_COUNT).find(|id| weapon(*id).name.eq_ignore_ascii_case(name))
+    (0..GUN_COUNT).find(|id| weapon(*id).name.eq_ignore_ascii_case(name)).or_else(|| {
+        OLD_NAMES.iter().find(|(old, _)| old.eq_ignore_ascii_case(name)).map(|(_, id)| *id)
+    })
 }
 
 /// `%APPDATA%\ShitShooter\settings.txt` (the same for every copy of the exe, so
@@ -1745,7 +1773,7 @@ fn apply_volume(settings: Res<Settings>, args: Res<LaunchArgs>, mut global: ResM
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::weapons::{REFLEX, THREE_X, TWO_X};
+    use crate::weapons::{REFLEX, TWO_X};
 
     #[test]
     fn settings_survive_a_save_and_load() {
@@ -1762,7 +1790,12 @@ mod tests {
             show_grenade_path: false,
             primary: 3,
             secondary: 1,
-            sights: [IRON_SIGHTS, REFLEX, IRON_SIGHTS, TWO_X, REFLEX, TWO_X, THREE_X],
+            sights: {
+                let mut sights = default_sights();
+                sights[..7].copy_from_slice(&[IRON_SIGHTS, REFLEX, IRON_SIGHTS, TWO_X, REFLEX, TWO_X, THREE_X]);
+                sights[crate::weapons::GOLIATH as usize] = THREE_X;
+                sights
+            },
             grenade: crate::protocol::SMOKE,
             graphics: Graphics {
                 anti_alias: AntiAlias::Fxaa,
@@ -1785,14 +1818,32 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_the_guns_had_names_keeps_its_loadout() {
+        let settings = Settings::parse("primary = DMR
+secondary = SMG
+sight.DMR = Scope
+sight.Rifle = 3x sight
+");
+        assert_eq!((settings.primary, settings.secondary), (WARDEN, WASP));
+        assert_eq!(settings.sight_for(WARDEN), SCOPE);
+        assert_eq!(settings.sight_for(KESTREL), THREE_X);
+        // Written back under the new names.
+        let text = settings.to_text();
+        assert!(text.contains("primary = Warden") && text.contains("sight.Kestrel = 3x sight"), "{text}");
+        for (old, gun) in OLD_NAMES {
+            assert_eq!(gun_named(old), Some(gun));
+        }
+    }
+
+    #[test]
     fn sights_go_only_on_guns_with_a_mount() {
         let shotgun = gun_named("Shotgun").unwrap();
         let smg = gun_named("SMG").unwrap();
         let mut settings = Settings::parse("primary = Shotgun\nsecondary = SMG\nsight.Shotgun = 3x sight\nsight.SMG = REFLEX\n");
         assert_eq!(settings.sight_for(shotgun), IRON_SIGHTS);
         assert_eq!(settings.sight_for(smg), REFLEX);
-        assert_eq!(settings.sight_for(PISTOL), IRON_SIGHTS);
-        assert_eq!(settings.sight_for(RIFLE), REFLEX, "the rifle's default");
+        assert_eq!(settings.sight_for(MAUL), IRON_SIGHTS);
+        assert_eq!(settings.sight_for(KESTREL), REFLEX, "the rifle's default");
         settings.set_sight(0, THREE_X);
         assert_eq!(settings.sight_for(shotgun), IRON_SIGHTS, "the shotgun takes no 3x");
         settings.set_sight(0, TWO_X);
@@ -1810,29 +1861,29 @@ mod tests {
 secondary = Pistol
 sight.Pistol = Scope
 ");
-        assert_eq!(settings.sight_for(PISTOL), IRON_SIGHTS);
-        assert_eq!(settings.sight_for(SNIPER), SCOPE, "the sniper's default");
+        assert_eq!(settings.sight_for(MAUL), IRON_SIGHTS);
+        assert_eq!(settings.sight_for(LONGBOW), SCOPE, "the sniper's default");
         for sight in [IRON_SIGHTS, REFLEX, TWO_X, THREE_X, SCOPE] {
             settings.set_sight(0, sight);
-            assert_eq!(settings.sight_for(SNIPER), sight);
+            assert_eq!(settings.sight_for(LONGBOW), sight);
         }
         settings.set_sight(1, REFLEX);
-        assert_eq!(settings.sight_for(PISTOL), REFLEX);
+        assert_eq!(settings.sight_for(MAUL), REFLEX);
         for sight in [SCOPE, THREE_X] {
             settings.set_sight(1, sight);
-            assert_eq!(settings.sight_for(PISTOL), REFLEX, "the pistol takes no {}", crate::weapons::sight(sight).name);
+            assert_eq!(settings.sight_for(MAUL), REFLEX, "the pistol takes no {}", crate::weapons::sight(sight).name);
         }
-        // The DMR takes both; the rifle the 3x but not the scope.
-        settings.set_gun(0, DMR);
+        // The Warden takes both; the Kestrel the 3x but not the scope.
+        settings.set_gun(0, WARDEN);
         for sight in [THREE_X, SCOPE] {
             settings.set_sight(0, sight);
-            assert_eq!(settings.sight_for(DMR), sight);
+            assert_eq!(settings.sight_for(WARDEN), sight);
         }
-        settings.set_gun(0, RIFLE);
+        settings.set_gun(0, KESTREL);
         settings.set_sight(0, THREE_X);
-        assert_eq!(settings.sight_for(RIFLE), THREE_X);
+        assert_eq!(settings.sight_for(KESTREL), THREE_X);
         settings.set_sight(0, SCOPE);
-        assert_eq!(settings.sight_for(RIFLE), THREE_X, "the rifle takes no scope");
+        assert_eq!(settings.sight_for(KESTREL), THREE_X, "the rifle takes no scope");
     }
 
     #[test]

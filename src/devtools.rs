@@ -25,7 +25,7 @@ use crate::{
     custom::{FINISH_ZONE, SNIPER_ROLE},
     loadout::{Choice, LoadoutScreen},
     remote::{Corpse, RemotePlayer, Spectate},
-    weapons::{GUN_COUNT, IRON_SIGHTS, RIFLE, SHOTGUN, TWO_X, WeaponId, weapon},
+    weapons::{Class, GUN_COUNT, IRON_SIGHTS, KESTREL, THRESHER, TWO_X, WeaponId, weapon},
     ui::{FinalScoresOpen, MatchChoice, PickerOpen},
     world::GameMap,
     settings::{Settings, SettingsMenu, SettingsTab},
@@ -445,35 +445,47 @@ fn selftest_lobby(
     if test.reached(18, 4.5) {
         editor.open = false;
     }
-    // The loadout screen, with the pointer: on the shotgun's card (the stage
-    // shows it), a click on it, and back to the rifle.
+    // The loadout screen, with the pointer: a click on the shotguns' tab, on
+    // the Thresher's card (the stage and stats show it), a click on it, and
+    // back to the Kestrel by the rifles' tab. Picking sees where the pointer
+    // is a frame after it moves there, so each click is pointed at first.
     if test.reached(19, 4.8) {
         loadout.open = true;
     }
-    if test.reached(20, 5.4) {
-        point(&test.pointer_target(window.0), &mut pointer, card_at(Choice::Gun(0, SHOTGUN)), false);
+    let target = test.pointer_target(window.0);
+    if test.reached(20, 5.1) {
+        point(&target, &mut pointer, card_at(Choice::Class(0, Class::Shotgun)), false);
     }
-    if test.reached(21, 5.8) {
+    if test.reached(21, 5.3) {
+        point(&target, &mut pointer, card_at(Choice::Class(0, Class::Shotgun)), true);
+    }
+    if test.reached(22, 5.6) {
+        point(&target, &mut pointer, card_at(Choice::Gun(0, THRESHER)), false);
+    }
+    if test.reached(23, 5.9) {
         test.capture("loadout_hover.png");
     }
-    // Picking sees where the pointer is a frame after it moves there.
-    if test.reached(22, 6.0) {
-        point(&test.pointer_target(window.0), &mut pointer, card_at(Choice::Gun(0, SHOTGUN)), true);
+    if test.reached(24, 6.0) {
+        point(&target, &mut pointer, card_at(Choice::Gun(0, THRESHER)), true);
     }
-    if test.reached(23, 6.3) {
-        println!("[selftest] after a click on the shotgun's card: {}", weapon(settings.primary).name);
+    if test.reached(25, 6.3) {
+        println!("[selftest] after a click on the Thresher's card: {}", weapon(settings.primary).name);
         test.capture("loadout_clicked.png");
-        point(&test.pointer_target(window.0), &mut pointer, card_at(Choice::Gun(0, RIFLE)), false);
+        point(&target, &mut pointer, card_at(Choice::Class(0, Class::Rifle)), false);
     }
-    if test.reached(24, 6.4) {
-        point(&test.pointer_target(window.0), &mut pointer, card_at(Choice::Gun(0, RIFLE)), true);
+    if test.reached(26, 6.5) {
+        point(&target, &mut pointer, card_at(Choice::Class(0, Class::Rifle)), true);
     }
-    if test.reached(25, 6.7) {
-        println!("[selftest] and on the rifle's: {}", weapon(settings.primary).name);
-        point(&test.pointer_target(window.0), &mut pointer, None, false);
+    if test.reached(27, 6.8) {
+        point(&target, &mut pointer, card_at(Choice::Gun(0, KESTREL)), false);
+    }
+    if test.reached(28, 7.0) {
+        point(&target, &mut pointer, card_at(Choice::Gun(0, KESTREL)), true);
+    }
+    if test.reached(29, 7.3) {
+        println!("[selftest] and on the Kestrel's: {}", weapon(settings.primary).name);
+        point(&target, &mut pointer, None, false);
         loadout.open = false;
-    }
-    if test.reached(26, 6.8) {
         println!("[selftest] roster: {:?}", session.roster.iter().map(|p| &p.name).collect::<Vec<_>>());
         connection.send(&ClientMsg::StartMatch);
     }
@@ -895,8 +907,8 @@ fn selftest_play(
     }
     if test.reached(10, 9.3) {
         controls.captured = true;
-        player.guns[1].weapon = SHOTGUN;
-        player.guns[1].ammo = weapon(SHOTGUN).magazine;
+        player.guns[1].weapon = THRESHER;
+        player.guns[1].ammo = weapon(THRESHER).magazine;
     }
     if test.reached(11, 10.0) {
         println!("[selftest] shotgun aim {:.2} choke {:.2} spread {:.3}", player.aim, player.choke(), player.spread());
