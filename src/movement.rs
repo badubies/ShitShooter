@@ -55,6 +55,11 @@ pub struct MoveTuning {
     pub slide_decel: f32,
     /// Below this speed a slide turns into an ordinary crouch.
     pub slide_end_speed: f32,
+    /// Down a hill a slide does not slow, and the slope speeds it up, but
+    /// no further than this.
+    pub slide_hill_speed: f32,
+    /// How hard a hill pulls a slide along it, times gravity.
+    pub slide_hill_pull: f32,
 }
 
 /// The game as it is meant to be played: bunny hops, a double jump, a dash
@@ -84,6 +89,8 @@ pub const STANDARD: MoveTuning = MoveTuning {
     slide_boost_cooldown: 2.0,
     slide_decel: 6.0,
     slide_end_speed: 5.0,
+    slide_hill_speed: 15.0,
+    slide_hill_pull: 0.5,
 };
 
 /// Running for the sniper's platform: on foot and no more. A run two thirds
@@ -148,6 +155,7 @@ mod tests {
         assert_eq!((t.max_speed, t.crouch_speed, t.aim_speed), (45.0, 4.5, 6.0));
         assert_eq!((t.slide_min_speed, t.slide_boost_speed, t.slide_boost_cooldown), (7.0, 15.0, 2.0));
         assert_eq!((t.slide_decel, t.slide_end_speed), (6.0, 5.0));
+        assert_eq!((t.slide_hill_speed, t.slide_hill_pull), (15.0, 0.5));
         assert_eq!(*preset(MOVES_STANDARD), STANDARD);
         assert_eq!((*preset(MOVES_RUNNER), *preset(MOVES_SNIPER)), (RUNNER, SNIPER));
         assert_eq!(*preset(200), STANDARD);
