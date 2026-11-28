@@ -1,5 +1,56 @@
 # Plan
 
+## Round 10: weapon classes, three guns of each
+
+Asked for on 2026-11-28: weapon categories, each current gun given a proper
+name, and variations on each with names, stats and models of their own,
+each with strengths and weaknesses.
+
+- [x] `weapons::Class`: assault rifle, SMG, shotgun, marksman rifle, sniper
+  rifle, LMG, pistol (and melee, the knife). Three guns of each, next to
+  each other in `WEAPONS` in that order; the first of each is the gun the
+  class started with, renamed, its stats as they were:
+
+  | Class | First | Variations |
+  | --- | --- | --- |
+  | Assault rifle | Kestrel (the rifle) | Harrier: tan bullpup, 3-round bursts, two kill, reaches far. Talon: walnut battle rifle, 32 a hit, four kill, climbs, 20 rounds |
+  | SMG | Wasp (the SMG) | Hornet: 1200 rpm hose, best from the hip and on its feet, 45 rounds through the grip. Badger: heavy, 18 a hit, reaches further, 25 rounds |
+  | Shotgun | Thresher (the shotgun) | Mauler: double barrel, one shot kills at arm's length, breaks open to load. Squall: automatic from a 12-shell drum, weaker shots |
+  | Marksman | Warden (the DMR) | Ranger: light, 38 a hit, quick to fire and handle, no scope. Arbiter: heavy, a head shot kills a fresh spawn, 10 rounds, suppressed |
+  | Sniper | Longbow (the sniper) | Mantis: light sporter, quick to work, aim and carry, head shot can't beat extra armor. Goliath: anti-materiel, a body shot kills a fresh spawn, slowest at everything |
+  | LMG | Anvil (the LMG) | Torrent: light, 75-round twin drum, fast and loose. Mammoth: heavy, four body shots kill, accurate far out, the slowest to move with |
+  | Pistol | Maul (the pistol) | Jackal: light service pistol, 15 rounds, quickest to draw and aim. Ferret: machine pistol, full auto, 22 rounds |
+
+  `weapons::tests` holds each gun to the hits it is meant to kill in.
+- [x] New in a `Weapon`: `class`, `blurb` (a line on what it is good and bad
+  at), `burst` (rounds a pull, and the rest after), `aim_rate` (how fast it
+  comes up to the eye, was 14 for all), `draw` (was `DRAW_TIME`, 0.35 for
+  all), and `range` (where it does best: the bots' gun bands, and the
+  loadout's range).
+- [x] The loadout: a tab per class over the cards of its three guns (the tab
+  picked stays while the slot holds the gun it was picked with), and under
+  the preview the gun's class, its line, and nine bars (damage, kills in,
+  fire rate, range, accuracy, control, handling, mobility, magazine), each
+  where the gun falls among all of them, with a tick where the gun in the
+  slot is. Done moved up beside Back to leave the panels room at 720p.
+- [x] Sounds by class (`audio::class_report`, `class_handling`), made deeper
+  and longer for a harder-hitting gun than its class's first (`heft`).
+- [x] Settings name guns: a file from before keeps its loadout and sights
+  under the old names (`settings::OLD_NAMES`). Protocol 26.
+- [x] Models: `art/gunkit.py` holds what the variations' scripts share (the
+  first of each class keeps its own script). Each variation is built on its
+  class's heights (rail, bore, sight line) and irons, so it aims as its
+  class does: `harrier.py`, `talon.py`, `hornet.py`, `badger.py`,
+  `mauler.py`, `squall.py`, `ranger.py`, `arbiter.py`, `mantis.py`,
+  `goliath.py`, `torrent.py`, `mammoth.py`, `jackal.py`, `ferret.py`.
+  The Mauler's barrels are a `Break` node (`gun_model::PartKind::Break`):
+  they swing down about the hinge while it is loaded, sights and all; a
+  gun loaded a shell at a time works its pump after loading it empty only
+  if it has one.
+
+To tune by playing: everything in the `WEAPONS` table. The knife has no
+variations; a melee slot to pick from would be the next step if wanted.
+
 ## Round 9: a night street for the sniper mode
 
 Asked for on 2026-11-27: a better map for the sniper mode, a street at

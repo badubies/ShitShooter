@@ -133,14 +133,18 @@ pub enum PartKind {
     Pump,
     /// A shotgun shell, hidden inside the receiver until it is loaded.
     Shell,
+    /// A break action's barrels, which swing down about the hinge (its
+    /// origin) while it is loaded.
+    Break,
 }
 
-const PART_NAMES: [(&str, PartKind); 5] = [
+const PART_NAMES: [(&str, PartKind); 6] = [
     ("Magazine", PartKind::Magazine),
     ("Slide", PartKind::Slide),
     ("Bolt", PartKind::Bolt),
     ("Pump", PartKind::Pump),
     ("Shell", PartKind::Shell),
+    ("Break", PartKind::Break),
 ];
 
 /// Marks a moving node of a gun model (see `PartKind`).

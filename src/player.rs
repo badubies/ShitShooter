@@ -77,6 +77,8 @@ pub const BOLT_BACK: f32 = 0.4;
 /// pushed home, then the handle turned down to lock it, by `BOLT_LOCK`.
 pub const BOLT_LIFT_TIME: f32 = 0.05;
 pub const BOLT_DRAW_TIME: f32 = 0.11;
+/// How far a break action's barrels swing down about the hinge to load (radians).
+pub const BREAK_OPEN: f32 = 0.6;
 pub const BOLT_PUSH_TIME: f32 = 0.075;
 /// How far a bolt action's handle turns up about the bore to unlock it
 /// (radians), and how far its bolt is drawn back, times the gun's length.
@@ -1497,6 +1499,11 @@ fn follow_camera(
             }
             PartKind::Pump => {
                 part.pose(&mut transform, Vec3::Z * 0.085 * length * pump, Vec3::X, 0.0);
+                true
+            }
+            // Open, muzzle down, for as long as it is being loaded.
+            PartKind::Break => {
+                part.pose(&mut transform, Vec3::ZERO, Vec3::X, -BREAK_OPEN * smooth(player.reload_pose));
                 true
             }
             PartKind::Shell => match shell {
