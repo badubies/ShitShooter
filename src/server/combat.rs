@@ -354,6 +354,46 @@ mod tests {
         assert_eq!(server.players[&bot].kills, 1);
     }
 
+    /// One blast from a bot's gun, reaching two people on the same tick, the
+    /// first of whom it kills. In gun run that kill takes the gun away, and
+    /// the rest of the blast with it; anywhere else both die.
+    #[test]
+    fn a_bot_hits_only_with_the_gun_its_kit_still_has() {
+        for (mode, kills) in [(MODE_FFA, 2), (MODE_GUN_RUN, 1)] {
+            let mut server = Server::bind(ServerSettings {
+                port: 0,
+                mode,
+                bots: 1,
+                ..ServerSettings::default()
+            })
+            .unwrap();
+            for k in 0..2 {
+                server.join_counter += 1;
+                let human = server.new_player(format!("Target {k}"), None);
+                server.players.insert(1000 + k, human);
+            }
+            server.start_match();
+            server.countdown = 0.0;
+            let bot = server.players.iter().find(|(_, p)| p.bot.is_some()).map(|(id, _)| *id).unwrap();
+            let (team, gun) = (server.players[&bot].team, server.players[&bot].bot.as_ref().unwrap().gun);
+            for target in [1000, 1001] {
+                let pos = server.players[&target].pos;
+                server.bullets.push(BotBullet {
+                    shooter: bot,
+                    team,
+                    weapon: gun,
+                    pos: pos + Vec3::Z * 1.0,
+                    vel: Vec3::NEG_Z * 130.0,
+                    age: 0.0,
+                });
+                let target = server.players.get_mut(&target).unwrap();
+                (target.health, target.armor) = (1, 0);
+            }
+            server.update_bullets(1.0 / 60.0);
+            assert_eq!(server.players[&bot].kills, kills, "mode {mode}");
+        }
+    }
+
     #[test]
     fn armor_soaks_damage_before_health() {
         // All of it stopped by armor.

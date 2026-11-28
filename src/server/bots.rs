@@ -1093,8 +1093,12 @@ impl Server {
             bullet.age <= BULLET_LIFETIME
         });
         for (victim, shooter, weapon_id, headshot) in hits {
+            // Only with what their kit still has, as for a player's hits: a
+            // bot handed the next gun by the kill just made (gun run) hurts
+            // nobody with the rest of the blast from the one before.
+            let armed = self.players.get(&shooter).is_none_or(|shooter| shooter.kit.allows(weapon_id));
             // A kill can end the match, and then nobody else gets hurt.
-            if self.phase == Phase::Playing {
+            if armed && self.phase == Phase::Playing {
                 self.damage(victim, shooter, hit_damage(weapon_id, headshot), weapon_id);
             }
         }
