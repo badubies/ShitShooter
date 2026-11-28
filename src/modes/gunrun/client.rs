@@ -50,7 +50,8 @@ fn announce(mut messages: MessageReader<NetMsg>, session: Res<Session>, mut noti
         let Some(&gun) = guns.first() else { continue };
         let name = weapon(gun).name.to_uppercase();
         let line = if gun == THROWING_KNIFE { format!("LAST GUN: {name}") } else { format!("NEXT: {name}") };
-        notices.banner = Some((line, 2.0));
+        // On a line of its own: a streak's banner comes with the same kill.
+        notices.mode = Some((line, 2.5));
     }
 }
 

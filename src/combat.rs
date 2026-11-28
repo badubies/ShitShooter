@@ -125,6 +125,9 @@ pub struct Notices {
     pub kill: Option<(String, f32)>,
     /// The line under it: streaks and revenge.
     pub banner: Option<(String, f32)>,
+    /// The line under that: a mode's own word that comes with a kill, kept
+    /// apart so the streaks do not write over it (gun run's next gun).
+    pub mode: Option<(String, f32)>,
     /// Kills each player has made since they last died.
     streaks: HashMap<PlayerId, u32>,
     /// (killer, victim) pairs that have not been avenged yet.
@@ -905,9 +908,9 @@ fn age_feed(time: Res<Time>, mut feed: ResMut<KillFeed>, mut notices: ResMut<Not
         }
         feed.0.retain(|entry| entry.left > 0.0);
     }
-    if notices.kill.is_some() || notices.banner.is_some() {
+    if notices.kill.is_some() || notices.banner.is_some() || notices.mode.is_some() {
         let notices = &mut *notices;
-        for notice in [&mut notices.kill, &mut notices.banner] {
+        for notice in [&mut notices.kill, &mut notices.banner, &mut notices.mode] {
             if let Some((_, left)) = notice {
                 *left -= dt;
                 if *left <= 0.0 {

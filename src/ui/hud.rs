@@ -60,6 +60,8 @@ pub(super) enum Hud {
     Kill,
     /// Streaks and revenge, under the kill line.
     Banner,
+    /// A mode's own word, under the banner (`Notices::mode`).
+    ModeNotice,
     /// The seconds left before the match starts, then "GO".
     Countdown,
     /// The line over the countdown.
@@ -472,7 +474,11 @@ pub(super) fn spawn_hud(mut commands: Commands, mut images: ResMut<Assets<Image>
     // Kill announcements, a bit below it.
     commands.spawn((
         hud_line(60.0),
-        children![hud_text(28.0, TEXT, Hud::Kill), hud_text(22.0, ACCENT, Hud::Banner)],
+        children![
+            hud_text(28.0, TEXT, Hud::Kill),
+            hud_text(22.0, ACCENT, Hud::Banner),
+            hud_text(20.0, TEXT, Hud::ModeNotice),
+        ],
     ));
 
     // Top middle: the clock between the two scores, and a line of detail under it.
@@ -1349,6 +1355,7 @@ pub(super) fn update_hud(
             },
             Hud::Kill => notice(&notices.kill, TEXT),
             Hud::Banner => notice(&notices.banner, ACCENT),
+            Hud::ModeNotice => notice(&notices.mode, TEXT),
             Hud::Countdown => match session.countdown {
                 left if left > 0.0 => (format!("{}", left.ceil() as u32), ACCENT),
                 // "GO" for a moment once it is over, fading out.
