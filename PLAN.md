@@ -17,7 +17,7 @@ each with strengths and weaknesses.
   | SMG | Wasp (the SMG) | Hornet: 1200 rpm hose, best from the hip and on its feet, 45 rounds through the grip. Badger: heavy, 18 a hit, reaches further, 25 rounds |
   | Shotgun | Thresher (the shotgun) | Mauler: double barrel, one shot kills at arm's length, breaks open to load. Squall: automatic from a 12-shell drum, weaker shots |
   | Marksman | Warden (the DMR) | Ranger: light, 38 a hit, quick to fire and handle, no scope. Arbiter: heavy, a head shot kills a fresh spawn, 10 rounds, suppressed |
-  | Sniper | Longbow (the sniper) | Mantis: light sporter, quick to work, aim and carry, head shot can't beat extra armor. Goliath: anti-materiel, a body shot kills a fresh spawn, slowest at everything |
+  | Sniper | Longbow (the sniper) | Mantis: light sporter, quick to work, aim and carry, head shot can't beat extra armor. Goliath: anti-materiel, a body shot kills a fresh spawn; 2.2 s a shot, 4 s to load, the slowest to carry, draw and aim. Built big (0.52 m in hand, a deep slab receiver, a fat shroud, a huge brake); behind the receiver its stock stays under the bolt's path |
   | LMG | Anvil (the LMG) | Torrent: light, 75-round twin drum, fast and loose. Mammoth: heavy, four body shots kill, accurate far out, the slowest to move with |
   | Pistol | Maul (the pistol) | Jackal: light service pistol, 15 rounds, quickest to draw and aim. Ferret: machine pistol, full auto, 22 rounds |
 

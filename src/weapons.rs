@@ -798,30 +798,31 @@ pub const WEAPONS: [Weapon; 22] = [
     },
     // An anti-materiel rifle: one body shot kills anybody fresh from a
     // spawn (not through picked-up armor), and the bullet is the fastest
-    // and flattest there is. The slowest gun to carry, aim and fire, four
-    // rounds, and it kicks like nothing else.
+    // and flattest there is. Paid for in time: over two seconds a shot, four
+    // rounds and four seconds to load, the slowest of all to carry, draw
+    // and aim, and it kicks like nothing else.
     Weapon {
         name: "Goliath",
         class: Class::Sniper,
         blurb: "Anti-materiel: a body shot kills a fresh spawn and the bullet barely drops, but it is slow at everything.",
         damage: 130,
-        interval: 1.6,
+        interval: 2.2,
         auto: false,
         burst: None,
         pellets: 1,
         magazine: 4,
-        reload: 3.2,
+        reload: 4.0,
         reload_per_round: false,
         cycle: Some(Cycle::Bolt),
         speed: 520.0,
         gravity: 2.0,
         hip_spread: 0.07,
         aim_spread: 0.0,
-        mobility: 0.84,
-        aim_rate: 8.0,
-        draw: 0.55,
+        mobility: 0.78,
+        aim_rate: 6.0,
+        draw: 0.75,
         range: (35.0, FAR),
-        size: [0.045, 0.06, 0.48],
+        size: [0.06, 0.075, 0.52],
         sight_relief: 0.08,
         kick_up: 0.16,
         kick_side: 0.02,
