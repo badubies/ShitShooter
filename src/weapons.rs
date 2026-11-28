@@ -317,14 +317,14 @@ pub const WEAPONS: [Weapon; 8] = [
         }),
         choke: None,
     },
-    // A belt-fed light machine gun: a hundred rounds a box, a little harder
-    // hitting than the rifle and a little faster, but heavy to run with,
-    // loose from the hip and slow to load again. Aimed and held down, it
-    // keeps a doorway shut.
+    // A belt-fed light machine gun: a hundred rounds a box, slower firing
+    // than the rifle but harder hitting (five body shots kill through the
+    // armor every life starts with, where the rifle takes seven). Heavy to
+    // run with, loose from the hip, kicks harder and slow to load again.
     Weapon {
         name: "LMG",
-        damage: 18,
-        interval: 0.095,
+        damage: 25,
+        interval: 0.14,
         auto: true,
         pellets: 1,
         magazine: 100,
@@ -338,8 +338,8 @@ pub const WEAPONS: [Weapon; 8] = [
         mobility: 0.86,
         size: [0.045, 0.06, 0.39],
         sight_relief: 0.08,
-        kick_up: 0.015,
-        kick_side: 0.009,
+        kick_up: 0.02,
+        kick_side: 0.01,
         headshot: 1.8,
         model: Some(Model {
             path: "models/weapons/lmg.glb",

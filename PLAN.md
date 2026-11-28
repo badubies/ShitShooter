@@ -276,8 +276,10 @@ sights were made here already. Each new gun gets:
 - `art/lmg.py` builds the LMG (`assets/models/weapons/lmg.glb`), a new gun
   added on 2026-11-28 at the user's request (id 5, after the sniper; the
   pistol, knife and grenade ids moved up, protocol 25): belt-fed, automatic,
-  18 damage every 0.095 s, 100 rounds, a 3.8 s reload, heavy to run with
-  (mobility 0.86) and loose from the hip. 1060 mm long at true size (held
+  100 rounds, a 3.8 s reload, heavy to run with (mobility 0.86) and loose
+  from the hip. The user wanted it slower firing and harder hitting than
+  the rifle: 25 damage every 0.14 s, five body shots to kill through the
+  starting armor (the rifle's 20 every 0.11 s takes seven). 1060 mm long at true size (held
   at 390 mm, `SCALE` 0.368), built like the DMR: a tall riveted receiver
   under a hinged `FeedCover`, one rail along the cover and a square vented
   handguard, a heavy barrel with a gas block, a folded `CarryHandle` and
