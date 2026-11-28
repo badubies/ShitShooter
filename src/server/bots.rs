@@ -354,6 +354,7 @@ pub(crate) fn bot_gun_band(gun: WeaponId) -> (f32, f32) {
         weapons::SMG => (0.0, 15.0),
         weapons::SHOTGUN => (0.0, 7.0),
         weapons::DMR => (15.0, 60.0),
+        weapons::LMG => (8.0, 45.0),
         weapons::SNIPER => (25.0, LONG_RANGE),
         weapons::PISTOL => (0.0, 20.0),
         _ => (0.0, weapons::KNIFE_RANGE),
@@ -1220,7 +1221,10 @@ mod tests {
         };
         let long = [weapons::DMR, weapons::SNIPER];
         let short = [weapons::SMG, weapons::SHOTGUN, weapons::PISTOL];
-        assert!(share(10.0, &short) > 0.55, "close quarters: {}", share(10.0, &short));
+        // The rifle and LMG suit close quarters too, so the short guns are
+        // about half the picks there, and the long ones few.
+        assert!(share(10.0, &short) > 0.45, "close quarters: {}", share(10.0, &short));
+        assert!(share(10.0, &long) < 0.15, "close quarters: {}", share(10.0, &long));
         assert!(share(10.0, &[weapons::SNIPER]) < 0.03);
         assert!(share(55.0, &long) > 0.55, "open ground: {}", share(55.0, &long));
         assert!(share(55.0, &[weapons::SHOTGUN]) < 0.02);

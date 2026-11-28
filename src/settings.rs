@@ -1762,7 +1762,7 @@ mod tests {
             show_grenade_path: false,
             primary: 3,
             secondary: 1,
-            sights: [IRON_SIGHTS, REFLEX, IRON_SIGHTS, TWO_X, REFLEX, THREE_X],
+            sights: [IRON_SIGHTS, REFLEX, IRON_SIGHTS, TWO_X, REFLEX, TWO_X, THREE_X],
             grenade: crate::protocol::SMOKE,
             graphics: Graphics {
                 anti_alias: AntiAlias::Fxaa,

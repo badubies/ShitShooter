@@ -28,7 +28,7 @@ use crate::{
         PlayerSystems,
     },
     protocol::PlayerId,
-    weapons::{DMR, GUN_COUNT, PISTOL, RIFLE, SHOTGUN, SMG, SNIPER, WeaponId, weapon},
+    weapons::{DMR, GUN_COUNT, LMG, PISTOL, RIFLE, SHOTGUN, SMG, SNIPER, WeaponId, weapon},
     remote::{RemotePlayer, RemoteSystems},
     world::{GameMap, MainCamera},
 };
@@ -917,7 +917,7 @@ const IMPACT_TAKES: u32 = 3;
 /// Whether that gun's bullets are fast enough to crack going by, as a
 /// rifle round's shock wave does.
 fn cracks(weapon_id: WeaponId) -> bool {
-    matches!(weapon_id, RIFLE | DMR | SNIPER)
+    matches!(weapon_id, RIFLE | DMR | SNIPER | LMG)
 }
 
 /// A bullet going past close by: the air it tears through hisses by,
@@ -1285,6 +1285,13 @@ fn handling(weapon_id: WeaponId) -> Handling {
             pitch: 0.92,
             metal: 0.75,
             weight: 1.15,
+            slap: true,
+        },
+        // A big polymer ammo box, and a belt that rattles in it.
+        LMG => Handling {
+            pitch: 0.8,
+            metal: 0.45,
+            weight: 1.4,
             slap: true,
         },
         SNIPER => Handling {
@@ -1746,6 +1753,19 @@ fn report(weapon_id: WeaponId) -> Report {
             tail: (850.0, 4.5, 1.7),
             drive: 2.3,
             level: 0.86,
+        },
+        // The rifle's cartridge from a heavier barrel: a little deeper and
+        // fuller, and a heavy bolt slamming back and forth between shots.
+        LMG => Report {
+            length: 1.1,
+            blast: (0.0013, 1.0),
+            crack: (8500.0, 150.0, 2.7),
+            boom: (165.0, 62.0, 24.0, 0.8),
+            body: (2000.0, 40.0, 1.4),
+            action: Some((0.03, 1600.0, 0.35)),
+            tail: (850.0, 5.0, 1.6),
+            drive: 2.2,
+            level: 0.88,
         },
         SNIPER => Report {
             length: 1.8,

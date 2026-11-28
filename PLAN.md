@@ -273,6 +273,20 @@ sights were made here already. Each new gun gets:
   rail as on the sniper, so the stock stays out of the aimed view. It takes
   the reflex, 2x, 3x and scope (the 2x by default). Its own
   gunshot and reload handling in `audio.rs`.
+- `art/lmg.py` builds the LMG (`assets/models/weapons/lmg.glb`), a new gun
+  added on 2026-11-28 at the user's request (id 5, after the sniper; the
+  pistol, knife and grenade ids moved up, protocol 25): belt-fed, automatic,
+  18 damage every 0.095 s, 100 rounds, a 3.8 s reload, heavy to run with
+  (mobility 0.86) and loose from the hip. 1060 mm long at true size (held
+  at 390 mm, `SCALE` 0.368), built like the DMR: a tall riveted receiver
+  under a hinged `FeedCover`, one rail along the cover and a square vented
+  handguard, a heavy barrel with a gas block, a folded `CarryHandle` and
+  `Bipod`, a four-prong flash hider, the DMR's grip and a solid stock. Its
+  `Magazine` is the ammo box under the receiver with the end of the belt
+  running up into the feed port on the left, so box and belt drop together.
+  The sights and their heights are the DMR's. It takes the reflex, 2x and
+  3x. Its own gunshot and reload handling in `audio.rs`; bots reckon it
+  does best at 8 to 45 m.
 - A 3x sight (`assets/models/sights/3x.glb`, by `art/sights.py` with the
   reflex and 2x): the 2x made bulkier, with thicker walls, a bigger window
   under a deeper hood, a rim round the eyepiece, elevation and windage
@@ -380,6 +394,7 @@ replaces today, so the sights' look does not change:
 | Rifle | 300 mm | 840 mm | 0.357 | a carbine with a top rail |
 | DMR | 380 mm | 1000 mm | 0.380 | a semi-automatic marksman's rifle |
 | Sniper | 440 mm | 1200 mm | 0.367 | a bolt-action rifle |
+| LMG | 390 mm | 1060 mm | 0.368 | a belt-fed light machine gun |
 
 Size the iron sights by how they look from the eye, not by real sizes. The
 pistol's look good:
@@ -515,7 +530,7 @@ players' guns only drop their magazine (`remote.rs`).
    axes: -Z is forward.
 3. In the game: `cargo run -- --selftest <dir> --host --bots-hold-fire`.
    The gallery is `gun_<name>_<hip|aimed|irons|reload>.png`, taken during
-   the countdown. It fits 5 frames for each of 24 views (6 guns) into
+   the countdown. It fits 4 frames for each of 28 views (7 guns) into
    2.6 s, so do not add views or guns without making room.
 4. `cargo build` without new warnings, then `cargo test --no-default-features`.
    Commit straight to `main` (do not push), one gun a commit.
@@ -528,10 +543,12 @@ players' guns only drop their magazine (`remote.rs`).
   factor and all (`Screenshot(RenderTarget::Image(...))`). With
   `Screenshot::image(handle)` (scale 1) it reads a texture nothing drew
   into, and the picture is black.
-- Changing `ClientMsg` or `ServerMsg` means bumping the protocol id in
-  `protocol_id` (now `shitshooter-proto-18`; 16 when the DMR moved the
-  sniper's, pistol's, knife's and grenade's ids, 17 when `MatchEnded` began
-  carrying the final team scores, 18 when `PlayerInfo` got assists).
+- Changing `ClientMsg` or `ServerMsg`, or moving a weapon's id, means
+  bumping the protocol id in `protocol_id` (now `shitshooter-proto-25`; 16
+  when the DMR moved the sniper's, pistol's, knife's and grenade's ids, 17
+  when `MatchEnded` began carrying the final team scores, 18 when
+  `PlayerInfo` got assists, 25 when the LMG moved the pistol's, knife's and
+  grenade's ids).
 - `dropped magazines: []` at the end of the self-test is how `main` already
   was; it is not a regression.
 - The scope was built here, in Blender by hand (`art/scope.blend`), with

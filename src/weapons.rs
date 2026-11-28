@@ -172,14 +172,15 @@ pub const SMG: WeaponId = 1;
 pub const SHOTGUN: WeaponId = 2;
 pub const DMR: WeaponId = 3;
 pub const SNIPER: WeaponId = 4;
-pub const PISTOL: WeaponId = 5;
-pub const KNIFE: WeaponId = 6;
+pub const LMG: WeaponId = 5;
+pub const PISTOL: WeaponId = 6;
+pub const KNIFE: WeaponId = 7;
 /// Not in the table: used only to label grenade kills.
-pub const GRENADE: WeaponId = 7;
+pub const GRENADE: WeaponId = 8;
 /// The weapons that can go in a gun slot are `0..GUN_COUNT`.
-pub const GUN_COUNT: WeaponId = 6;
+pub const GUN_COUNT: WeaponId = 7;
 
-pub const WEAPONS: [Weapon; 7] = [
+pub const WEAPONS: [Weapon; 8] = [
     Weapon {
         name: "Rifle",
         damage: 20,
@@ -313,6 +314,36 @@ pub const WEAPONS: [Weapon; 7] = [
         model: Some(Model {
             path: "models/weapons/sniper.glb",
             sights: &[REFLEX, TWO_X, THREE_X, SCOPE],
+        }),
+        choke: None,
+    },
+    // A belt-fed light machine gun: a hundred rounds a box, a little harder
+    // hitting than the rifle and a little faster, but heavy to run with,
+    // loose from the hip and slow to load again. Aimed and held down, it
+    // keeps a doorway shut.
+    Weapon {
+        name: "LMG",
+        damage: 18,
+        interval: 0.095,
+        auto: true,
+        pellets: 1,
+        magazine: 100,
+        reload: 3.8,
+        reload_per_round: false,
+        cycle: None,
+        speed: 220.0,
+        gravity: 4.0,
+        hip_spread: 0.035,
+        aim_spread: 0.006,
+        mobility: 0.86,
+        size: [0.045, 0.06, 0.39],
+        sight_relief: 0.08,
+        kick_up: 0.015,
+        kick_side: 0.009,
+        headshot: 1.8,
+        model: Some(Model {
+            path: "models/weapons/lmg.glb",
+            sights: &[REFLEX, TWO_X, THREE_X],
         }),
         choke: None,
     },
