@@ -24,7 +24,8 @@ pub struct Weapon {
     /// Seconds to reload: the whole magazine, or one round for a gun that
     /// loads `reload_per_round`.
     pub reload: f32,
-    /// Loads one round at a time until it is full, or until it is fired.
+    /// Loads one round at a time until it is full, or, worked by a pump,
+    /// until it is fired.
     pub reload_per_round: bool,
     /// Worked by hand after every shot, which is what the wait between
     /// shots is spent on.
@@ -558,7 +559,7 @@ pub const WEAPONS: [Weapon; 23] = [
             time: 0.5,
         }),
     },
-    // A double barrel: ten pellets a barrel, 130 if they all hit, which
+    // A double barrel: twelve pellets a barrel, 156 if they all hit, which
     // kills anybody fresh from a spawn in one shot at arm's length; and the
     // second barrel right after. Then it is broken open and loaded again,
     // a shell at a time. Wide, and no choke: nothing past a few metres.
@@ -570,15 +571,15 @@ pub const WEAPONS: [Weapon; 23] = [
         interval: 0.22,
         auto: false,
         burst: None,
-        pellets: 10,
+        pellets: 12,
         magazine: 2,
         reload: 0.6,
         reload_per_round: true,
         cycle: None,
         speed: 120.0,
         gravity: 6.0,
-        hip_spread: 0.075,
-        aim_spread: 0.06,
+        hip_spread: 0.08,
+        aim_spread: 0.064,
         mobility: 1.02,
         aim_rate: 14.0,
         draw: 0.32,

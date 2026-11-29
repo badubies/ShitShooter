@@ -293,8 +293,10 @@ fn fire(
                     own_sound(Sound::Pump);
                 }
             } else if stats.reload_per_round {
-                // Firing stops a round by round reload after the round going in.
-                if input.just_pressed(Action::Fire) {
+                // Firing stops a pump's round by round reload after the round
+                // going in. A gun broken open to load (the Mauler) has to be
+                // closed with all its rounds in before it fires again.
+                if input.just_pressed(Action::Fire) && stats.cycle == Some(Cycle::Pump) {
                     player.reload_stop = true;
                 }
                 if passed(0.55) {
