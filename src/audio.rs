@@ -2658,7 +2658,8 @@ mod tests {
 
     /// Each map is walked on what it looks like: built maps are hard all
     /// over, the valley is mostly grass with its creek and roads, the
-    /// hamlet earth and stones.
+    /// hamlet earth and stones, the summit grass with its roads, the
+    /// depot's gravel and the quarry's stone.
     #[test]
     fn maps_have_their_surfaces() {
         for (id, expected) in [
@@ -2666,6 +2667,7 @@ mod tests {
             (1, vec![Surface::Hard]),
             (2, vec![Surface::Grass, Surface::Dirt, Surface::Gravel, Surface::Water, Surface::Hard]),
             (3, vec![Surface::Dirt, Surface::Gravel]),
+            (6, vec![Surface::Grass, Surface::Dirt, Surface::Gravel, Surface::Hard]),
         ] {
             let map = Map::by_id(id);
             let [low, high] = map.bounds;

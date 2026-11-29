@@ -130,6 +130,8 @@ fn look(material: &str) -> Option<(Pattern, f32)> {
         "Metal" | "MetalDark" => (Metal, 1.0),
         "Rust" => (Rust, 1.5),
         "Canvas" | "Sandbag" => (Cloth, 0.6),
+        // A bastion's lining: the same weave, much finer, on a wall 6 m long.
+        "Geotextile" => (Cloth, 0.2),
         "Hay" => (Hay, 1.0),
         "Tyre" => (Rubber, 0.4),
         "Bark" => (Bark, 1.0),

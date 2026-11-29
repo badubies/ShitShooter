@@ -74,6 +74,7 @@ def palette():
         "olive": material("Olive", (0.33, 0.36, 0.22)),
         "canvas": material("Canvas", (0.42, 0.42, 0.30)),
         "sand": material("Sandbag", (0.66, 0.59, 0.42)),
+        "geotextile": material("Geotextile", (0.63, 0.57, 0.43)),
         "hay": material("Hay", (0.83, 0.69, 0.36)),
         "rust": material("Rust", (0.48, 0.24, 0.14), metallic=0.2, roughness=0.9),
         "tyre": material("Tyre", (0.08, 0.08, 0.08)),
@@ -938,6 +939,159 @@ def well(C):
     return p
 
 
+# ---------------------------------------------------------------- the forts
+
+
+def watchtower(C):
+    """A wooden lookout: a roofed platform 5 m up on four legs, a waist-high
+    wall round it, and a flight of stairs up its left side (from +Y)."""
+    p = Prop("watchtower")
+    R, DECK, TOP = 2.0, 5.0, 7.3
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * (R - 0.25), sy * (R - 0.25)
+            p.box(x - 0.14, y - 0.14, -0.6, x + 0.14, y + 0.14, TOP, C["wood"], False)
+            p.collide(x - 0.14, y - 0.14, 0.0, x + 0.14, y + 0.14, DECK - 0.2)
+    # Braces between the legs, crossed on every side.
+    for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+        ax, ay, bx, by = (v * (R - 0.25) for v in (*a, *b))
+        p.beam((ax, ay, 0.3), (bx, by, 4.4), 0.1, 0.1, C["wood_grey"])
+        p.beam((bx, by, 0.3), (ax, ay, 4.4), 0.1, 0.1, C["wood_grey"])
+        p.beam((ax, ay, 2.4), (bx, by, 2.4), 0.1, 0.1, C["wood_grey"])
+    p.box(-R, -R, DECK - 0.2, R, R, DECK, C["wood_light"])
+    # The wall: boards to the waist, open on the left where the stairs arrive.
+    wall(p, "x", -R, R, -R, -R + 0.1, DECK, DECK + 1.0, C["wood_grey"])
+    wall(p, "x", -R, R, R - 0.1, R, DECK, DECK + 1.0, C["wood_grey"])
+    wall(p, "y", -R + 0.1, R - 0.1, R - 0.1, R, DECK, DECK + 1.0, C["wood_grey"])
+    wall(p, "y", -R + 0.1, R - 0.1, -R, -R + 0.1, DECK, DECK + 1.0, C["wood_grey"], [(0.0, 1.3, DECK, DECK + 1.0)])
+    for x0, y0, x1, y1 in ((-R, -R - 0.03, R, -R), (-R, R, R, R + 0.03), (R, -R, R + 0.03, R)):
+        p.box(x0, y0, DECK + 0.45, x1, y1, DECK + 0.55, C["wood"], False)
+    # A sheet roof, low at the back, standing over the wall all round.
+    p.hull([Vector(v) for v in (
+        (-R - 0.5, -R - 0.5, TOP + 0.35), (R + 0.5, -R - 0.5, TOP + 0.35), (-R - 0.5, R + 0.5, TOP), (R + 0.5, R + 0.5, TOP),
+        (-R - 0.5, -R - 0.5, TOP + 0.45), (R + 0.5, -R - 0.5, TOP + 0.45), (-R - 0.5, R + 0.5, TOP + 0.1), (R + 0.5, R + 0.5, TOP + 0.1),
+    )], C["sheet_rust"])
+    p.collide(-R - 0.5, -R - 0.5, TOP, R + 0.5, R + 0.5, TOP + 0.4)
+    # Sandbags along the front of the platform.
+    for x in (-1.35, -0.45, 0.45, 1.35):
+        p.box(x - 0.42, -R + 0.1, DECK + 1.0, x + 0.42, -R + 0.6, DECK + 1.25, C["sand"], False)
+    # The stairs: up the left side to a landing by the gap in the wall.
+    sx0, sx1 = -R - 1.3, -R
+    p.box(sx0, -0.75, DECK - 0.2, sx1, 0.75, DECK, C["wood_light"])
+    # Open treads on two stringers, so there is room to stand under them.
+    rise, run = DECK / 14, (0.75 - 7.1) / 14
+    flight(p, [p.box(sx0, 7.1 + run * k, rise * (k + 1) - 0.1, sx1, 7.1 + run * (k + 1), rise * (k + 1), C["wood_light"], False)
+               for k in range(14)])
+    for x in (sx0 + 0.08, sx1 - 0.08):
+        p.beam((x, 7.1 - run, -0.2), (x, 0.75, DECK - 0.2), 0.1, 0.24, C["wood"])
+    for y in (0.75, 3.9):
+        z = DECK * (7.1 - y) / 6.35
+        p.box(sx0, y - 0.07, -0.4, sx0 + 0.14, y + 0.07, z - 0.3, C["wood"], False)
+        p.box(sx1 - 0.14, y - 0.07, -0.4, sx1, y + 0.07, z - 0.3, C["wood"], False)
+    # A rail down the outside of the stairs and round the landing.
+    p.beam((sx0 + 0.05, 7.1, 1.0), (sx0 + 0.05, 0.75, DECK + 1.0), 0.08, 0.08, C["wood"])
+    p.beam((sx0 + 0.05, 0.75, DECK + 1.0), (sx0 + 0.05, -0.75, DECK + 1.0), 0.08, 0.08, C["wood"])
+    p.beam((sx0 + 0.05, -0.75, DECK + 1.0), (sx1, -0.75, DECK + 1.0), 0.08, 0.08, C["wood"])
+    for y in (-0.75, 0.75, 3.9, 7.0):
+        z = DECK if y < 0.76 else DECK * (7.1 - y) / 6.35
+        p.box(sx0, y - 0.05, z - 0.2, sx0 + 0.1, y + 0.05, z + 1.0, C["wood"], False)
+    p.collide(sx0, -0.75, DECK, sx0 + 0.1, 0.75, DECK + 1.0)
+    p.collide(sx0, -0.85, DECK, sx1, -0.75, DECK + 1.0)
+    p.mark("deck", 0.4, 0.0, DECK)
+    return p
+
+
+def tank_wreck(C):
+    """A knocked-out tank, 8 m long along X: its turret blown askew and its
+    gun in the dirt. Cover to stand behind, and to stand on."""
+    p = Prop("tank_wreck")
+    hull, burnt, dark = C["olive"], C["rust"], C["metal_dark"]
+    # Tracks: long boxes with their ends cut back, wheels along each.
+    for sy in (-1, 1):
+        y0, y1 = sorted((sy * 1.15, sy * 1.9))
+        p.prism([(-3.9, 0.45), (-3.3, 0.0), (3.2, 0.0), (3.9, 0.55), (3.6, 1.05), (-3.6, 1.05)], "y", y0, y1, dark)
+        for k in range(6):
+            m = Matrix.Translation((-3.0 + k * 1.2, sy * 1.92, 0.5)) @ Matrix.Rotation(math.pi / 2, 4, "X")
+            p.cylinder(0.42, 0.42, -0.06, 0.06, C["tyre"], 10, matrix=m)
+        # Mudguards, one torn off halfway.
+        p.box(-3.8 if sy < 0 else -0.6, y0 - 0.05, 1.05, 3.7, y1 + 0.05, 1.13, hull, False)
+    # The hull between them: a sloped nose, an engine deck behind.
+    p.prism([(-3.7, 0.5), (3.0, 0.5), (3.8, 0.95), (2.6, 1.5), (-3.7, 1.5)], "y", -1.15, 1.15, hull)
+    p.box(-3.6, -1.0, 1.5, -1.6, 1.0, 1.62, burnt, False)
+    for x in (-3.3, -2.8, -2.3):
+        p.box(x, -0.9, 1.62, x + 0.25, 0.9, 1.66, dark, False)
+    # The turret, thrown back off its ring and turned aside.
+    turn = Matrix.Translation((-0.1, 0.25, 1.5)) @ Matrix.Rotation(math.radians(24), 4, "Z") @ Matrix.Rotation(math.radians(-7), 4, "Y")
+    turret = [Vector(v) for v in (
+        (-1.5, -1.25, 0.0), (1.5, -1.05, 0.0), (-1.5, 1.25, 0.0), (1.5, 1.05, 0.0),
+        (-1.2, -1.0, 0.85), (1.1, -0.8, 0.85), (-1.2, 1.0, 0.85), (1.1, 0.8, 0.85),
+    )]
+    p.hull([turn @ v for v in turret], burnt)
+    # The gun, drooping to the ground ahead, and the open hatch.
+    p.beam(turn @ Vector((1.3, 0.0, 0.45)), turn @ Vector((5.2, 0.0, -0.75)), 0.2, 0.2, dark)
+    p.beam(turn @ Vector((1.3, 0.0, 0.45)), turn @ Vector((2.0, 0.0, 0.25)), 0.42, 0.42, burnt)
+    p.beam(turn @ Vector((-0.5, 0.45, 0.85)), turn @ Vector((-0.5, 1.05, 1.5)), 0.7, 0.07, dark)
+    p.box(-0.9, -0.2, 1.5, -0.2, 0.5, 1.56, dark, False)
+    # A thrown track and a road wheel lying beside it.
+    p.box(0.4, -3.1, 0.0, 3.4, -2.4, 0.14, dark, False)
+    p.cylinder(0.42, 0.42, 0.0, 0.14, C["tyre"], 10, x=-1.2, y=-2.9)
+    p.collide(-3.9, -1.9, 0.0, 3.9, 1.9, 1.05)
+    p.collide(-3.7, -1.15, 1.05, 3.0, 1.15, 1.5)
+    p.collide(-1.5, -1.1, 1.5, 1.3, 1.5, 2.3)
+    return p
+
+
+def bastion(C):
+    """A length of fort wall, 6 m along X: four wire baskets of earth lined
+    with cloth, too tall to see over. Stands a second row on top."""
+    p = Prop("bastion")
+    H, D = 2.3, 0.75
+    for k in range(4):
+        x0 = -3.0 + k * 1.5
+        p.box(x0 + 0.03, -D + 0.03, -0.6, x0 + 1.47, D - 0.03, H - 0.06, C["geotextile"], False)
+        # The earth, heaped a little over the brim.
+        p.hull([Vector(v) for v in (
+            (x0 + 0.08, -D + 0.08, H - 0.06), (x0 + 1.42, -D + 0.08, H - 0.06), (x0 + 0.08, D - 0.08, H - 0.06), (x0 + 1.42, D - 0.08, H - 0.06),
+            (x0 + 0.4, -D + 0.35, H + 0.06), (x0 + 1.1, -D + 0.35, H + 0.06), (x0 + 0.4, D - 0.35, H + 0.06), (x0 + 1.1, D - 0.35, H + 0.06),
+        )], C["canvas"])
+    # The baskets' wire: uprights at every corner, bands round the top and foot.
+    for k in range(5):
+        x = -3.0 + k * 1.5
+        for y in (-D, D):
+            p.box(x - 0.03, y - 0.03, -0.6, x + 0.03, y + 0.03, H, C["metal_dark"], False)
+    for k in range(1, 12, 2):
+        x = -3.0 + k * 0.5
+        for y in (-D - 0.01, D - 0.01):
+            p.box(x - 0.012, y, 0.0, x + 0.012, y + 0.02, H - 0.05, C["metal_dark"], False)
+    for z in (0.02, H * 0.25, H * 0.5, H * 0.75, H - 0.05):
+        ring(p, -3.0, -D, 3.0, D, 0.03, z, z + 0.04, C["metal_dark"])
+    p.collide(-3.0, -D, -0.6, 3.0, D, H)
+    return p
+
+
+def gate(C):
+    """The way into a base: two concrete posts and a steel beam over a gap
+    12 m wide (along X), striped where a lorry would hit them."""
+    p = Prop("gate")
+    HALF, TOP = 6.0, 5.6
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * HALF, sx * (HALF + 1.2)))
+        p.box(x0, -0.6, -0.8, x1, 0.6, TOP, C["concrete"])
+        p.box(x0 - 0.1, -0.7, -0.8, x1 + 0.1, 0.7, 0.5, C["concrete_dark"], False)
+        for k in range(4):
+            z = 0.7 + k * 0.5
+            p.box(x0 - 0.02, -0.62, z, x1 + 0.02, 0.62, z + 0.25, C["red"] if k % 2 == 0 else C["white"], False)
+        # A floodlight on each post.
+        p.box(sx * (HALF + 0.3), -0.95, TOP - 0.6, sx * (HALF + 0.9), -0.6, TOP - 0.25, C["lamp"], False)
+    p.box(-HALF - 1.5, -0.45, TOP, HALF + 1.5, 0.45, TOP + 0.9, C["metal_dark"])
+    for k in range(-6, 7):
+        p.box(k * 1.0 - 0.04, -0.47, TOP, k * 1.0 + 0.04, 0.47, TOP + 0.9, C["metal"], False)
+    # A signboard hung under the middle of the beam.
+    p.box(-2.2, -0.08, TOP - 0.9, 2.2, 0.08, TOP - 0.1, C["olive"], False)
+    p.box(-2.0, -0.1, TOP - 0.56, 2.0, 0.1, TOP - 0.44, C["white"], False)
+    return p
+
+
 # ---------------------------------------------------------------- nature
 
 
@@ -1194,6 +1348,12 @@ builders = [
     lambda: rock("rock_small", (0.6, 0.5, 0.45), 13, C, layers=1),
     lambda: rock("rock_flat", (2.4, 1.8, 0.8), 14, C, layers=1, flat=True, detail=3),
     lambda: rock("cliff", (5.0, 3.2, 4.5), 15, C, layers=4, detail=3),
+    # Added for Summit. New models go at the end: the maps tell buildings
+    # from clutter and trees by where they come in this list.
+    lambda: watchtower(C),
+    lambda: tank_wreck(C),
+    lambda: bastion(C),
+    lambda: gate(C),
 ]
 props = [build() for build in builders]
 objects = []
@@ -1248,6 +1408,7 @@ groups = {
     "landmarks": ["tent", "radio_mast", "smokestack", "silo", "bridge", "flagpole", "power_pole", "lamp_post", "well"],
     "props": ["sandbags", "barrier", "crate", "crates", "barrels", "fence", "haybale", "car", "container"],
     "nature": ["pine", "pine_small", "oak", "birch", "bush", "rock_large", "rock_medium", "rock_small", "rock_flat", "cliff"],
+    "forts": ["watchtower", "tank_wreck", "bastion", "gate"],
 }
 by_name = {o.name: o for o in objects}
 for group, names in groups.items():

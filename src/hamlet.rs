@@ -499,7 +499,7 @@ fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{
         map::{STEP_UP, look_dir, plays},
@@ -569,7 +569,7 @@ mod tests {
     /// waypoints with `pass_waypoints`, hopping when blocked, and finding
     /// the way again after getting nowhere for a while. Returns where it
     /// ends up and how many seconds it took.
-    fn run_like_a_bot(map: &Map, nav: &NavGrid, from: Vec3, to: Vec3) -> (Vec3, f32) {
+    pub(crate) fn run_like_a_bot(map: &Map, nav: &NavGrid, from: Vec3, to: Vec3) -> (Vec3, f32) {
         let dt = 1.0 / 60.0;
         let mut pos = from + Vec3::Y * PLAYER_HALF.y;
         let (mut vel, mut grounded, mut stuck) = (Vec3::ZERO, true, 0.0);

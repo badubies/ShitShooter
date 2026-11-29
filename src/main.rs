@@ -27,6 +27,7 @@ mod props;
 mod protocol;
 mod ramp;
 mod server;
+mod summit;
 mod surf;
 mod terrain;
 mod valley;
@@ -174,7 +175,7 @@ LOBBY SETTINGS (for --host, --server, and each lobby a --hub opens):
     --bots-hold-fire     The bots never shoot
     --bot-difficulty <L> How well bots fight: easy, normal or hard [default: normal]
     --map <NAME>         Map: arena, depot, valley, hamlet, surf, gauntlet,
-                         or one made in Blender, by its file's name
+                         summit, or one made in Blender, by its file's name
                          [default: arena, or the first the mode is played
                          on] (hamlet, surf: ffa and teams only; courses:
                          race and trial, and they only there)

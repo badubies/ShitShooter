@@ -31,7 +31,7 @@ pub const STEP_UP: f32 = 0.5;
 /// Side of a cell of the grids that find the blocks and ramps near a point quickly.
 const GRID_CELL: f32 = 8.0;
 
-pub const MAP_NAMES: [&str; 6] = ["Arena", "Depot", "Valley", "Hamlet", "Surf", "Gauntlet"];
+pub const MAP_NAMES: [&str; 7] = ["Arena", "Depot", "Valley", "Hamlet", "Surf", "Gauntlet", "Summit"];
 /// The id of the built-in surf course, the one built-in map with a `Course`.
 pub const GAUNTLET: u8 = 5;
 
@@ -69,7 +69,7 @@ const BUILT_IN_OFFERS: [Offers; MAP_NAMES.len()] = {
     let all = Offers { hill: true, flags: true, course: false };
     let fights = Offers { hill: false, flags: false, course: false };
     let course = Offers { hill: false, flags: false, course: true };
-    [all, all, all, fights, fights, course]
+    [all, all, all, fights, fights, course, all]
 };
 
 /// True if map `id` can be played in `mode`: it has what the mode needs.
@@ -651,6 +651,7 @@ impl Map {
             3 => crate::hamlet::hamlet(),
             4 => crate::surf::surf(),
             GAUNTLET => crate::gauntlet::gauntlet(),
+            6 => crate::summit::summit(),
             id if id >= BUILT_IN => crate::custom::map((id - BUILT_IN) as usize, id).unwrap_or_else(|| {
                 // Not sent it yet: somewhere to stand meanwhile.
                 let mut map = Map::arena();

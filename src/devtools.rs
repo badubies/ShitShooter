@@ -129,11 +129,27 @@ struct SelfTest {
     hide_hud: bool,
 }
 
-/// While asked to, nothing is drawn over the world.
-fn hide_hud(test: Res<SelfTest>, mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>) {
+/// While asked to, nothing is drawn over the world; afterwards, what was
+/// hidden for it shows again.
+fn hide_hud(
+    test: Res<SelfTest>,
+    mut roots: Query<(Entity, &mut Visibility), (With<Node>, Without<ChildOf>)>,
+    mut hidden: Local<Vec<(Entity, Visibility)>>,
+) {
     if test.hide_hud {
-        for mut visibility in &mut roots {
-            visibility.set_if_neq(Visibility::Hidden);
+        for (entity, mut visibility) in &mut roots {
+            if *visibility != Visibility::Hidden {
+                if !hidden.iter().any(|(known, _)| *known == entity) {
+                    hidden.push((entity, *visibility));
+                }
+                *visibility = Visibility::Hidden;
+            }
+        }
+    } else {
+        for (entity, was) in hidden.drain(..) {
+            if let Ok((_, mut visibility)) = roots.get_mut(entity) {
+                *visibility = was;
+            }
         }
     }
 }
@@ -411,6 +427,15 @@ fn selftest_lobby(
             "[selftest] after clicking the chips and cards: mode {} map {} bots hold fire {}",
             session.mode, map.0.id, session.bots_hold_fire
         );
+        // The match is played as asked even when the clicks did not land.
+        if session.mode != test.mode || map.0.id != test.map || (!course && session.bots_hold_fire != test.bots_hold_fire) {
+            println!("[selftest] the picker's clicks did not land: asking the server for the mode and map directly");
+            connection.send(&ClientMsg::SetMode(test.mode));
+            connection.send(&ClientMsg::SetMap(test.map));
+            if !course {
+                connection.send(&ClientMsg::SetBotsHoldFire(test.bots_hold_fire));
+            }
+        }
         point(&test.pointer_target(window.0), &mut pointer, None, false);
         test.capture("lobby_picker.png");
         // The picture is of this frame: the picker shuts and the paint
@@ -918,10 +943,55 @@ fn selftest_play(
         println!("[selftest] shotgun aim {:.2} choke {:.2} spread {:.3}", player.aim, player.choke(), player.spread());
         test.capture("choke.png");
     }
+    // Conquest outdoors: the map from the air first, with nothing over it.
+    // The whole of it from where the menu's camera circles (the map's
+    // picture in the lobby), then each flag's surroundings.
+    let conquest = session.mode == MODE_CONQUEST;
+    let (mut step, mut at) = (13, 10.9);
+    if conquest && map.0.terrain.is_some() {
+        let (middle, distance, height) = map.0.look.orbit;
+        let mut views = vec![("overview.png".to_string(), middle + Vec3::new(-0.62, 0.0, 0.78) * distance + Vec3::Y * height, middle)];
+        for flag in &map.0.flags {
+            let out = flag.pos.with_y(0.0).normalize_or(Vec3::Z);
+            let from = flag.pos + (out + Vec3::new(out.z, 0.0, -out.x) * 0.5) * 42.0 + Vec3::Y * 26.0;
+            views.push((format!("over_{}.png", flag.name.to_ascii_lowercase()), from, flag.pos));
+        }
+        for (team, base) in map.0.bases.iter().enumerate().filter(|(_, base)| !base.is_empty()) {
+            let yard = base.iter().map(|spawn| spawn.pos).sum::<Vec3>() / base.len() as f32;
+            let out = yard.with_y(0.0).normalize_or(Vec3::Z);
+            let from = yard + (out + Vec3::new(out.z, 0.0, -out.x) * 0.6) * 34.0 + Vec3::Y * 26.0;
+            views.push((format!("over_base_{team}.png"), from, yard));
+        }
+        // And from the ground: out of the first base towards the middle.
+        if let Some(spawn) = map.0.bases[0].first() {
+            let yard = map.0.bases[0].iter().map(|spawn| spawn.pos).sum::<Vec3>() / map.0.bases[0].len() as f32;
+            views.push(("from_base.png".to_string(), spawn.pos + Vec3::Y * 0.5, yard.with_y(yard.y + 1.0) * 0.7));
+        }
+        for (name, from, target) in views {
+            if test.reached(step, at) {
+                player.teleport(from);
+                let to = target - player.eye();
+                player.yaw = (-to.x).atan2(-to.z);
+                player.pitch = to.y.atan2(to.with_y(0.0).length());
+                player.unarmed = true;
+                test.hide_hud = true;
+            }
+            if test.reached(step + 1, at + 0.4) {
+                test.capture(&name);
+            }
+            step += 2;
+            at += 0.5;
+        }
+        if test.reached(step, at) {
+            player.unarmed = false;
+            test.hide_hud = false;
+        }
+        step += 1;
+        at += 0.1;
+    }
     // Conquest: onto the nearest flag, looking at its pole, and a look once
     // it is partly ours.
-    let conquest = session.mode == MODE_CONQUEST;
-    if test.reached(13, 10.9)
+    if test.reached(step, at)
         && conquest
         && let Some(flag) = map.0.flags.iter().min_by(|a, b| a.pos.distance(player.pos).total_cmp(&b.pos.distance(player.pos)))
     {
@@ -932,7 +1002,7 @@ fn selftest_play(
         player.yaw = (-to.x).atan2(-to.z);
         player.pitch = to.y.atan2(to.with_y(0.0).length());
     }
-    if test.reached(14, if conquest { 17.0 } else { 11.0 }) && conquest {
+    if test.reached(step + 1, at + if conquest { 6.1 } else { 0.1 }) && conquest {
         println!("[selftest] flags {:?}", session.flags());
         test.capture("flag.png");
     }
@@ -943,7 +1013,7 @@ fn selftest_play(
     let teams = session.team_mode() && !conquest;
     // Not when a bot has killed us and we are still dead: that would start
     // the death over, out of step with the server bringing us back.
-    if test.reached(15, if conquest { 17.3 } else { 11.1 })
+    if test.reached(step + 2, at + if conquest { 6.4 } else { 0.2 })
         && (conquest || teams && captured.loadout < 5)
         && !player.on_death_screen()
     {
@@ -951,15 +1021,15 @@ fn selftest_play(
         player.killed_by = Some("[bot] Clanker".to_string());
         player.dead_for = 0.0;
     }
-    if test.reached(16, if conquest { 18.0 } else { 11.15 }) && conquest {
+    if test.reached(step + 3, at + if conquest { 7.1 } else { 0.25 }) && conquest {
         test.capture("deploy.png");
     }
     let end = match () {
-        _ if conquest => 18.5,
+        _ if conquest => at + 7.6,
         _ if teams && player.on_death_screen() && captured.loadout < 5 => 16.0,
         _ => 11.2,
     };
-    if test.reached(17, end) {
+    if test.reached(step + 4, end) {
         let me = session.roster.iter().find(|p| p.id == session.my_id);
         println!(
             "[selftest] pos {:.1?} top speed {:.1} health {} armor {} me (kills, assists, deaths) {:?} ping {:.1}ms",

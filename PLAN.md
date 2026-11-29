@@ -1,5 +1,62 @@
 # Plan
 
+## Round 11: Summit, a second big map
+
+A conquest map the size of Valley (300 m across, 8 against 8), after a
+friend's sketch for a 16 against 16 map twice as wide. What was kept of the
+sketch: a terraced hill in the middle with the fifth flag on top, a farm,
+a depot, a village and a quarry in the corners, walled bases north and
+south, a sniper ridge west and east, launch pads, trenches, wrecks and
+lookouts. What was not: 32 players, spawn protection (asked not to), a
+ticket rule of its own (conquest is played as on every map), and its
+single gate into each base.
+
+- [x] `src/summit.rs`: the whole map, laid out in code like Valley, whose
+  road, levelling and scatter helpers it shares (`pub(crate)` in
+  `valley.rs`). Map 6, after Gauntlet, so no other map's number moved;
+  played in every fighting mode. Protocol bumped to 27.
+- [x] Four new models in `art/map_props.py` (at the end of its list, so the
+  others keep their numbers): `watchtower` (stairs up to a roofed deck),
+  `tank_wreck`, `bastion` (the bases' walls, stood two high) and `gate`.
+- [x] Its tests hold it to the brief: nobody on the hill or a ridge sees a
+  player where they come in at a base; every launch pad lands where it is
+  meant to, from a standstill and run onto; bots get from both bases and
+  every flag onto every flag; banks are too steep to walk and ramps are
+  not; nothing placed by hand stands in anything else; the ground between
+  the bases is the same for both teams.
+
+Worth knowing:
+
+- The ground is the same turned half a turn about the middle (the noise,
+  the knolls, the hill, the ridges, the trenches, the bases); only the four
+  corner sites differ. Everything cut into it has its edges on even metres,
+  where the 2 m grid's corners are: a terrace, the pit or a ridge is a jump
+  in height from one corner to the next, so its bank is always too steep
+  to walk, and a ramp (`Slope`) is the only way up on foot.
+- With no spawn protection the bases have to be out of sight: the front and
+  side walls are two bastions high, and a screen as tall stands right
+  behind the gate (`SCREEN`). Move either and
+  `nobody_sees_into_a_base_from_the_high_ground` says what now sees in.
+  Each base has three ways out: the gate and a gap at each back corner.
+- Launch pads are given as where they lie and where they land (`LAUNCHES`);
+  `throw` works out the velocity. A pad up to a roof has to peak well over
+  it (4 m), or somebody running onto it meets the wall on the way up.
+- `SUMMIT_PREVIEW=out.ppm cargo test --no-default-features
+  summit::tests::preview -- --ignored` draws it from above, 3 pixels to the
+  metre: cover by height, banks, spawns, flags, armor, trees, and where
+  each pad throws you.
+- The selftest in conquest on an outdoor map now flies over it first:
+  `overview.png` (from where the menu's camera circles: Summit's picture in
+  the lobby is this one, scaled to 640 x 360), `over_a.png` to
+  `over_e.png` above each flag, `over_base_0.png` and `over_base_1.png`,
+  and `from_base.png` from the ground. `--map summit --mode conquest`.
+- The selftest's clicks on the lobby's mode and map chips do not land (they
+  did not before this round either: it played team deathmatch on Arena
+  whatever was asked). It now says so and asks the server directly, so the
+  match is the one asked for. Why the clicks miss is still to find.
+- Not done, from the sketch: an APC wreck, razor wire, team banners, a
+  footbridge off each ridge, sounds for flags changing hands.
+
 ## Round 10: weapon classes, three guns of each
 
 Asked for on 2026-11-28: weapon categories, each current gun given a proper

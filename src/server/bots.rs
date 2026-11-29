@@ -1185,28 +1185,31 @@ mod tests {
         assert!(kills > 0, "bots never killed anybody");
     }
 
+    /// On the two big maps: Valley and Summit.
     #[test]
-    fn bots_take_flags_on_the_valley() {
-        let mut server = Server::bind(ServerSettings {
-            port: 0,
-            mode: MODE_CONQUEST,
-            map: 2,
-            bots: 4,
-            ..ServerSettings::default()
-        })
-        .unwrap();
-        server.start_match();
-        server.countdown = 0.0;
-        // Two minutes of play.
-        for _ in 0..60 * 120 {
-            server.update_match(1.0 / 60.0);
-            if server.phase != Phase::Playing {
-                break;
+    fn bots_take_flags_on_the_big_maps() {
+        for map in [2, 6] {
+            let mut server = Server::bind(ServerSettings {
+                port: 0,
+                mode: MODE_CONQUEST,
+                map,
+                bots: 4,
+                ..ServerSettings::default()
+            })
+            .unwrap();
+            server.start_match();
+            server.countdown = 0.0;
+            // Two minutes of play.
+            for _ in 0..60 * 120 {
+                server.update_match(1.0 / 60.0);
+                if server.phase != Phase::Playing {
+                    break;
+                }
             }
+            let taken: Vec<Option<u8>> = modes::conquest::rules::flags(&server).iter().map(|f| f.owner).collect();
+            println!("map {map}: flags after two minutes: {taken:?}, tickets {:?}", server.team_scores);
+            assert!(taken.iter().filter(|owner| owner.is_some()).count() >= 2, "map {map}: {taken:?}");
         }
-        let taken: Vec<Option<u8>> = modes::conquest::rules::flags(&server).iter().map(|f| f.owner).collect();
-        println!("flags after two minutes: {taken:?}, tickets {:?}", server.team_scores);
-        assert!(taken.iter().filter(|owner| owner.is_some()).count() >= 2, "{taken:?}");
     }
 
     #[test]

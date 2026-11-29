@@ -91,10 +91,10 @@ const WATER_DEPTH: f32 = 0.55;
 const WATER_WIDTH: f32 = 11.0;
 
 /// Flattened ground: building sites, flags, bases (centre, half size, round).
-struct Pad {
-    center: Vec2,
-    half: Vec2,
-    round: bool,
+pub(crate) struct Pad {
+    pub center: Vec2,
+    pub half: Vec2,
+    pub round: bool,
 }
 
 /// A building or prop that needs flat ground (model, x, z, yaw).
@@ -363,13 +363,13 @@ fn base(x: f32, z: f32) -> f32 {
     h + rise * rise * 50.0 * (0.8 + 0.4 * fractal(x / 45.0, z / 45.0, 3, 5))
 }
 
-struct RoadShape {
-    line: Polyline,
-    width: f32,
-    paved: bool,
+pub(crate) struct RoadShape {
+    pub line: Polyline,
+    pub width: f32,
+    pub paved: bool,
     /// Ground height along the road, every `PROFILE_STEP` m, smoothed, so it
     /// climbs gently.
-    profile: Vec<f32>,
+    pub profile: Vec<f32>,
 }
 
 const PROFILE_STEP: f32 = 2.0;
@@ -392,7 +392,7 @@ fn roads() -> Vec<RoadShape> {
 
 /// The height of the ground along a line, every `PROFILE_STEP` m, averaged
 /// over 20 m either way so it climbs gently.
-fn profile(line: &Polyline, height: impl Fn(f32, f32) -> f32) -> Vec<f32> {
+pub(crate) fn profile(line: &Polyline, height: impl Fn(f32, f32) -> f32) -> Vec<f32> {
     let samples = (line.length() / PROFILE_STEP).ceil() as usize + 1;
     let raw: Vec<f32> = (0..samples)
         .map(|i| {
@@ -435,7 +435,7 @@ fn pads() -> Vec<Pad> {
 }
 
 /// Half the size of a model's collision boxes seen from above, turned by `yaw`.
-fn footprint(model: usize, yaw: f32) -> Vec2 {
+pub(crate) fn footprint(model: usize, yaw: f32) -> Vec2 {
     let mut half = Vec2::ZERO;
     for [x0, _, z0, x1, _, z1] in PROPS[model].colliders {
         half = half.max(Vec2::new(x0.abs().max(x1.abs()), z0.abs().max(z1.abs())));
@@ -445,7 +445,7 @@ fn footprint(model: usize, yaw: f32) -> Vec2 {
 
 impl Pad {
     /// 1 on the pad, easing to 0 over `margin` metres round it.
-    fn weight(&self, at: Vec2, margin: f32) -> f32 {
+    pub fn weight(&self, at: Vec2, margin: f32) -> f32 {
         let outside = if self.round {
             (at.distance(self.center) - self.half.x).max(0.0)
         } else {
@@ -615,14 +615,14 @@ fn ground_colors(terrain: &Terrain, roads: &[RoadShape], creek: &Polyline, pads:
 }
 
 /// A line through points on the ground, with its length worked out.
-struct Polyline {
-    points: Vec<Vec2>,
+pub(crate) struct Polyline {
+    pub points: Vec<Vec2>,
     /// Distance along the line to each point.
     lengths: Vec<f32>,
 }
 
 impl Polyline {
-    fn new(points: Vec<Vec2>) -> Polyline {
+    pub fn new(points: Vec<Vec2>) -> Polyline {
         let mut lengths = vec![0.0];
         for pair in points.windows(2) {
             lengths.push(lengths.last().unwrap() + pair[0].distance(pair[1]));
@@ -630,12 +630,12 @@ impl Polyline {
         Polyline { points, lengths }
     }
 
-    fn length(&self) -> f32 {
+    pub fn length(&self) -> f32 {
         *self.lengths.last().unwrap()
     }
 
     /// The point `along` metres down the line, and the direction to its left.
-    fn at(&self, along: f32) -> (Vec2, Vec2) {
+    pub fn at(&self, along: f32) -> (Vec2, Vec2) {
         let along = along.clamp(0.0, self.length());
         let segment = self.lengths.windows(2).position(|l| along <= l[1]).unwrap_or(self.points.len() - 2);
         let (a, b) = (self.points[segment], self.points[segment + 1]);
@@ -646,7 +646,7 @@ impl Polyline {
 
     /// Distance from `at` to the line, and if a profile (heights every
     /// `PROFILE_STEP` m along it) is given, its height at the nearest point.
-    fn nearest(&self, at: Vec2, profile: Option<&[f32]>) -> (f32, f32) {
+    pub fn nearest(&self, at: Vec2, profile: Option<&[f32]>) -> (f32, f32) {
         let mut best = (f32::INFINITY, 0.0);
         for (segment, pair) in self.points.windows(2).enumerate() {
             let (a, b) = (pair[0], pair[1]);
@@ -668,23 +668,23 @@ impl Polyline {
     }
 }
 
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+pub(crate) fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 /// A small repeatable random number generator (xorshift).
-struct Rng(u64);
+pub(crate) struct Rng(pub u64);
 
 impl Rng {
-    fn unit(&mut self) -> f32 {
+    pub fn unit(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 >> 40) as f32 / (1u64 << 24) as f32
     }
 
-    fn range(&mut self, lo: f32, hi: f32) -> f32 {
+    pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (hi - lo) * self.unit()
     }
 }

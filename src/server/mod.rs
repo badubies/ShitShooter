@@ -923,15 +923,16 @@ mod tests {
         }
         assert_eq!(modes, [MODE_TEAMS, MODE_GUN_RUN, MODE_FFA]);
         let mut maps = Vec::new();
-        for _ in 0..5 {
+        for _ in 0..6 {
             server.handle_message(1, ClientMsg::NextMap);
             maps.push(server.settings.map);
         }
-        assert_eq!(maps, [4, 0, 1, 2, 3]);
+        assert_eq!(maps, [4, 6, 0, 1, 2, 3], "past Gauntlet, a course");
         assert_eq!(server.map.id, 3);
-        // In conquest, from Valley on to Arena (past Surf).
-        server.handle_message(1, ClientMsg::NextMap);
-        server.handle_message(1, ClientMsg::NextMap);
+        // In conquest, from Valley on to Summit and Arena (past Hamlet and Surf).
+        for _ in 0..3 {
+            server.handle_message(1, ClientMsg::NextMap);
+        }
         assert_eq!(server.settings.map, 0);
         for _ in 0..3 {
             server.handle_message(1, ClientMsg::NextMode);
@@ -941,8 +942,10 @@ mod tests {
         server.handle_message(1, ClientMsg::NextMap);
         assert_eq!(server.settings.map, 2);
         server.handle_message(1, ClientMsg::NextMap);
-        assert_eq!(server.settings.map, 0, "Hamlet and Surf skipped");
+        assert_eq!(server.settings.map, 6, "Hamlet, Surf and Gauntlet skipped");
         assert!(server.map.has_flagpoles());
+        server.handle_message(1, ClientMsg::NextMap);
+        assert_eq!(server.settings.map, 0);
     }
 
     /// The lobby's chips: the leader picks a mode, map or air acceleration
