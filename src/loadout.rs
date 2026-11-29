@@ -6,13 +6,14 @@
 //! a render layer of its own so nothing else shows in it:
 //!
 //! - `Thumbnails`: a side view of every gun with every sight it takes, and of
-//!   every grenade. Each camera runs until its picture is taken, then stops
-//!   and the copy of the gun goes; the image keeps the picture.
+//!   every grenade. Each camera runs until its picture is taken, then it and
+//!   the copy of the gun go; the image keeps the picture. Only a few are
+//!   taken at a time (see `THUMBS_AT_ONCE`).
 //! - The stage: a live 3D view at the top of the card, of what the pointer is
 //!   on, or else of the slot last changed. Pointing at an arrow shows what it
 //!   would give.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use bevy::{
     app::{HierarchyPropagatePlugin, Propagate, PropagateSet},
@@ -56,6 +57,11 @@ const PREVIEW_ORIGIN: Vec3 = Vec3::new(0.0, -500.0, 0.0);
 const STAGE_FOV: f32 = 0.45;
 /// The thumbnails' cameras look from far off, so the guns look nearly flat.
 const THUMB_FOV: f32 = 0.12;
+/// How many thumbnails are taken at a time. Every camera that is drawing
+/// takes tens of megabytes in Bevy, however small its picture, and slows
+/// every frame: with all 85 at once the game took 6.5 GB as it started and
+/// drew 4 frames a second, against 1.5 GB this way.
+const THUMBS_AT_ONCE: usize = 4;
 
 pub struct LoadoutPlugin;
 
@@ -80,6 +86,7 @@ impl Plugin for LoadoutPlugin {
                     fill_choices,
                     style_choices,
                     point_choices,
+                    start_thumbnails,
                     frame_thumbnails,
                     update_cards,
                     update_choice_texts,
@@ -166,6 +173,15 @@ impl Default for LoadoutFocus {
     }
 }
 
+/// The thumbnails not yet started on, each with its place in `Preview::all`,
+/// the next one first.
+#[derive(Resource)]
+struct ThumbnailQueue {
+    waiting: VecDeque<(usize, Preview)>,
+    /// Whether the ones the player sees first have been put first.
+    sorted: bool,
+}
+
 /// The camera of one thumbnail, until it is taken.
 #[derive(Component)]
 struct ThumbnailCamera {
@@ -199,8 +215,12 @@ fn target_image(size: UVec2) -> Image {
     Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8Unorm, Some(TextureFormat::Rgba8UnormSrgb))
 }
 
+/// The model of a kind of grenade.
+fn grenade_scene(asset_server: &AssetServer, kind: GrenadeKind) -> Handle<WorldAsset> {
+    asset_server.load(GltfAssetLabel::Scene(0).from_asset(GRENADE_MODELS[kind as usize]))
+}
+
 fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
-    let grenade_scene = |kind: GrenadeKind| asset_server.load(GltfAssetLabel::Scene(0).from_asset(GRENADE_MODELS[kind as usize]));
     let previews = Preview::all();
     let layers = RenderLayers::from_layers(&(STAGE_LAYER..=STAGE_LAYER + previews.len()).collect::<Vec<_>>());
     // A key light from above in front, and a softer fill from behind, for
@@ -224,59 +244,14 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut images: Res
         layers,
     ));
 
-    let mut thumbnails = HashMap::new();
-    for (index, preview) in previews.into_iter().enumerate() {
-        // Past the 64 a `layer` can make: there is one for every gun with each sight.
-        let layer = RenderLayers::none().with(STAGE_LAYER + 1 + index);
-        let at = PREVIEW_ORIGIN + Vec3::new(0.0, 0.0, 4.0 * (index + 1) as f32);
-        let subject = commands
-            .spawn((Transform::from_translation(at), Visibility::default(), Propagate(layer.clone())))
-            .id();
-        match preview {
-            Preview::Gun(gun, sight) => {
-                commands.entity(subject).insert(GunHolder {
-                    weapon: gun,
-                    sight,
-                    shadows: false,
-                });
-            }
-            Preview::Grenade(kind) => {
-                commands.spawn((WorldAssetRoot(grenade_scene(kind)), ChildOf(subject)));
-            }
-        }
-        let image = images.add(target_image(THUMB_SIZE));
-        commands.spawn((
-            ThumbnailCamera {
-                preview,
-                subject,
-                bounds: None,
-                still_for: 0,
-                check_in: 0.0,
-                checking: false,
-                last_picture: None,
-                same_pictures: 0,
-            },
-            Camera3d::default(),
-            Camera {
-                order: -2 - index as isize,
-                // Until there is something to take a picture of.
-                is_active: false,
-                clear_color: ClearColorConfig::Custom(Color::NONE),
-                ..default()
-            },
-            RenderTarget::Image(image.clone().into()),
-            Projection::from(PerspectiveProjection {
-                fov: THUMB_FOV,
-                near: 0.05,
-                aspect_ratio: ASPECT,
-                ..default()
-            }),
-            Transform::from_translation(at + Vec3::X).looking_at(at, Vec3::Y),
-            layer,
-        ));
-        thumbnails.insert(preview, image);
-    }
+    // The images now, for the interface to show; `start_thumbnails` sets
+    // about drawing them.
+    let thumbnails: HashMap<_, _> = previews.iter().map(|preview| (*preview, images.add(target_image(THUMB_SIZE)))).collect();
     commands.insert_resource(Thumbnails(thumbnails));
+    commands.insert_resource(ThumbnailQueue {
+        waiting: previews.into_iter().enumerate().collect(),
+        sorted: false,
+    });
 
     // The stage: one gun holder, and each grenade, shown one at a time.
     let layer = RenderLayers::layer(STAGE_LAYER);
@@ -302,7 +277,7 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut images: Res
     for kind in 0..GRENADE_KINDS as GrenadeKind {
         commands.spawn((
             StageGrenade(kind),
-            WorldAssetRoot(grenade_scene(kind)),
+            WorldAssetRoot(grenade_scene(&asset_server, kind)),
             Transform::default(),
             Visibility::Hidden,
             ChildOf(subject),
@@ -358,6 +333,97 @@ fn visible_bounds(
         }
     }
     (low.x <= high.x).then_some((low, high))
+}
+
+/// Starts on the thumbnails still to take, `THUMBS_AT_ONCE` at a time: a copy
+/// of the gun or grenade, and a camera looking at it. The ones the player
+/// sees first come first, and one whose model has not loaded yet (or never
+/// does) waits without holding up the rest.
+fn start_thumbnails(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    settings: Res<Settings>,
+    thumbnails: Res<Thumbnails>,
+    fitted: Res<FittedModels>,
+    mut queue: ResMut<ThumbnailQueue>,
+    running: Query<(), With<ThumbnailCamera>>,
+) {
+    if queue.waiting.is_empty() {
+        return;
+    }
+    if !queue.sorted {
+        queue.sorted = true;
+        // First what the player carries, on the HUD in every match; then
+        // every gun as its card on the loadout screen and the kill feed
+        // show it, and the grenades; then the other sights.
+        let carried = [Slot::Gun(0), Slot::Gun(1), Slot::Grenade].map(|slot| slot.preview(&settings));
+        queue.waiting.make_contiguous().sort_by_key(|(_, preview)| match *preview {
+            preview if carried.contains(&preview) => 0,
+            Preview::Gun(KNIFE, _) => 0,
+            Preview::Grenade(_) => 1,
+            Preview::Gun(gun, sight) if sight == IRON_SIGHTS || sight == sight_on(gun, settings.sight_for(gun)) => 1,
+            Preview::Gun(..) => 2,
+        });
+    }
+    for _ in running.iter().count()..THUMBS_AT_ONCE {
+        let loaded = |(_, preview): &(usize, Preview)| match *preview {
+            Preview::Gun(gun, _) => fitted.get(gun).is_some(),
+            Preview::Grenade(kind) => asset_server.is_loaded_with_dependencies(&grenade_scene(&asset_server, kind)),
+        };
+        let Some((index, preview)) = queue.waiting.iter().position(loaded).and_then(|next| queue.waiting.remove(next)) else {
+            return;
+        };
+        let Some(image) = thumbnails.get(preview) else {
+            continue;
+        };
+        // Past the 64 a `layer` can make: there is one for every gun with each sight.
+        let layer = RenderLayers::none().with(STAGE_LAYER + 1 + index);
+        let at = PREVIEW_ORIGIN + Vec3::new(0.0, 0.0, 4.0 * (index + 1) as f32);
+        let subject = commands
+            .spawn((Transform::from_translation(at), Visibility::default(), Propagate(layer.clone())))
+            .id();
+        match preview {
+            Preview::Gun(gun, sight) => {
+                commands.entity(subject).insert(GunHolder {
+                    weapon: gun,
+                    sight,
+                    shadows: false,
+                });
+            }
+            Preview::Grenade(kind) => {
+                commands.spawn((WorldAssetRoot(grenade_scene(&asset_server, kind)), ChildOf(subject)));
+            }
+        }
+        commands.spawn((
+            ThumbnailCamera {
+                preview,
+                subject,
+                bounds: None,
+                still_for: 0,
+                check_in: 0.0,
+                checking: false,
+                last_picture: None,
+                same_pictures: 0,
+            },
+            Camera3d::default(),
+            Camera {
+                order: -2 - index as isize,
+                // Until there is something to take a picture of.
+                is_active: false,
+                clear_color: ClearColorConfig::Custom(Color::NONE),
+                ..default()
+            },
+            RenderTarget::Image(image.into()),
+            Projection::from(PerspectiveProjection {
+                fov: THUMB_FOV,
+                near: 0.05,
+                aspect_ratio: ASPECT,
+                ..default()
+            }),
+            Transform::from_translation(at + Vec3::X).looking_at(at, Vec3::Y),
+            layer,
+        ));
+    }
 }
 
 /// Frames each thumbnail's subject once it has loaded, and keeps its camera
@@ -419,10 +485,8 @@ fn frame_thumbnails(
         thumb.checking = true;
         thumb.check_in = 0.3;
         commands.spawn(Screenshot::image(image)).observe(
-            move |captured: On<ScreenshotCaptured>,
-                  mut commands: Commands,
-                  mut cameras: Query<(&mut ThumbnailCamera, &mut Camera)>| {
-                let Ok((mut thumb, mut camera)) = cameras.get_mut(entity) else {
+            move |captured: On<ScreenshotCaptured>, mut commands: Commands, mut cameras: Query<&mut ThumbnailCamera>| {
+                let Ok(mut thumb) = cameras.get_mut(entity) else {
                     return;
                 };
                 thumb.checking = false;
@@ -441,9 +505,8 @@ fn frame_thumbnails(
                 thumb.last_picture = picture;
                 if thumb.same_pictures >= 2 {
                     debug!("thumbnail of {:?} taken", thumb.preview);
-                    camera.is_active = false;
                     commands.entity(thumb.subject).despawn();
-                    commands.entity(entity).remove::<ThumbnailCamera>();
+                    commands.entity(entity).despawn();
                 }
             },
         );
