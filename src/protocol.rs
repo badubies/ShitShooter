@@ -154,8 +154,11 @@ pub const FLAG_AIM: u8 = 4;
 pub const FLAG_AWAY: u8 = 8;
 /// Nothing in hand this life.
 pub const FLAG_UNARMED: u8 = 16;
+/// Through a scope, zoomed in closer (see `weapons::SCOPE_CLOSE_ZOOM`), so a
+/// teammate watching through their eyes sees that too.
+pub const FLAG_SCOPE_CLOSE: u8 = 32;
 /// The bits a player's own game may set.
-pub const CLIENT_FLAGS: u8 = FLAG_CROUCH | FLAG_RELOAD | FLAG_AIM;
+pub const CLIENT_FLAGS: u8 = FLAG_CROUCH | FLAG_RELOAD | FLAG_AIM | FLAG_SCOPE_CLOSE;
 
 pub type PlayerId = u64;
 

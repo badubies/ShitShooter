@@ -87,6 +87,9 @@ pub struct RemotePlayer {
     /// Aiming down sights, and 0 -> 1 eased towards it.
     aiming: bool,
     aim: f32,
+    /// Zoomed in closer through a scope, and 0 -> 1 eased towards it.
+    scope_close: bool,
+    scope_close_by: f32,
     /// Nothing in hand this life: no gun is shown.
     unarmed: bool,
     health: i32,
@@ -217,6 +220,7 @@ fn apply_snapshots(
             remote.crouching = snap.flags & FLAG_CROUCH != 0;
             remote.reloading = snap.flags & FLAG_RELOAD != 0;
             remote.aiming = snap.flags & FLAG_AIM != 0;
+            remote.scope_close = snap.flags & FLAG_SCOPE_CLOSE != 0;
             remote.health = snap.health;
             remote.armor = snap.armor;
             remote.weapon = snap.weapon;
@@ -265,6 +269,8 @@ fn apply_snapshots(
                         aiming: snap.flags & FLAG_AIM != 0,
                         unarmed: snap.flags & FLAG_UNARMED != 0,
                         aim: 0.0,
+                        scope_close: snap.flags & FLAG_SCOPE_CLOSE != 0,
+                        scope_close_by: 0.0,
                         health: snap.health,
                         armor: snap.armor,
                         crouch_pose: 0.0,
@@ -676,6 +682,7 @@ fn spectate(
         remote.weapon,
         remote.sight,
         remote.aim,
+        remote.scope_close_by,
         remote.reloading.then_some(remote.reload_for),
     );
     for NetMsg(msg) in messages.read() {
@@ -764,6 +771,7 @@ fn interpolate(
         remote.pitch = pitch;
         let aiming = (remote.aiming && remote.weapon != crate::weapons::KNIFE) as u8 as f32;
         remote.aim += (aiming - remote.aim) * ease;
+        remote.scope_close_by += (remote.scope_close as u8 as f32 - remote.scope_close_by) * ease;
         let (crouch, reload) = (remote.crouching as u8 as f32, remote.reloading as u8 as f32);
         remote.crouch_pose += (crouch - remote.crouch_pose) * ease;
         remote.reload_pose += (reload - remote.reload_pose) * ease;

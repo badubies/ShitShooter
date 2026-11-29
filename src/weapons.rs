@@ -233,6 +233,10 @@ pub const SIGHTS: [Sight; 5] = [
     },
 ];
 
+/// Through a sight with an `overlay` (the scope), the dash key toggles a
+/// closer zoom: the sight's zoom times this.
+pub const SCOPE_CLOSE_ZOOM: f32 = 0.5;
+
 /// Unknown ids are the iron sights.
 pub fn sight(id: SightId) -> &'static Sight {
     SIGHTS.get(id as usize).unwrap_or(&SIGHTS[IRON_SIGHTS as usize])

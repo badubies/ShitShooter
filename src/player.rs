@@ -25,7 +25,7 @@ use crate::{
     remote::RemotePlayer,
     settings::{Action, ActionInput, Settings, SettingsMenu},
     weapons::{
-        Cycle, IRON_SIGHTS, KESTREL, KNIFE, MAUL, SightId, Weapon, WeaponId, sight, sight_on, weapon,
+        Cycle, IRON_SIGHTS, KESTREL, KNIFE, MAUL, SCOPE_CLOSE_ZOOM, SightId, Weapon, WeaponId, sight, sight_on, weapon,
     },
     world::{GameMap, MainCamera, ViewModel, ViewModelPart},
 };
@@ -312,6 +312,11 @@ pub struct LocalPlayer {
     frame_yaw: f32,
     /// 0 = hip, 1 = fully aimed down sights.
     pub aim: f32,
+    /// Looking through a scope, the dash key toggled the closer zoom
+    /// (`SCOPE_CLOSE_ZOOM`); off again once we stop aiming.
+    scope_close: bool,
+    /// 0 -> 1 eased towards `scope_close`.
+    scope_close_by: f32,
     /// Seconds the gun in hand has been held aimed since the last shot, for
     /// a gun with a choke (see `Weapon::choke`).
     pub choked_for: f32,
@@ -430,6 +435,8 @@ impl Default for LocalPlayer {
             bhop_grace: 0.0,
             frame_yaw: 0.0,
             aim: 0.0,
+            scope_close: false,
+            scope_close_by: 0.0,
             choked_for: 0.0,
             reload: 0.0,
             reload_empty: false,
@@ -568,8 +575,11 @@ impl LocalPlayer {
     }
 
     /// Field of view factor when fully aimed: the sight's, whatever the gun.
+    /// Through a scope, the closer zoom the dash key toggles eases it further in.
     pub fn zoom(&self) -> f32 {
-        sight(self.sight_id()).zoom
+        let sight = sight(self.sight_id());
+        let close = if sight.overlay { self.scope_close_by } else { 0.0 };
+        sight.zoom * (1.0 + (SCOPE_CLOSE_ZOOM - 1.0) * close)
     }
 
     /// 0 -> 1 as the view through a scope fades in, near the end of aiming.
@@ -809,6 +819,7 @@ impl LocalPlayer {
         weapon_id: WeaponId,
         sight: SightId,
         aim: f32,
+        scope_close: f32,
         reload_for: Option<f32>,
     ) {
         self.pov = Some(eye);
@@ -828,6 +839,7 @@ impl LocalPlayer {
             }
         }
         self.aim = if weapon_id == KNIFE { 0.0 } else { aim };
+        self.scope_close_by = scope_close;
         // We are only told they are reloading: timed from when that started,
         // round after round for a gun loaded that way.
         let step = weapon(weapon_id).reload.max(0.01);
@@ -854,6 +866,7 @@ impl LocalPlayer {
         self.yaw = yaw;
         self.pitch = pitch;
         self.aim = 0.0;
+        self.scope_close_by = 0.0;
         self.reload = 0.0;
         self.recoil = 0.0;
     }
@@ -1046,6 +1059,13 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
     p.jump_buffer = (p.jump_buffer - dt).max(0.0);
     p.bhop_grace = (p.bhop_grace - dt).max(0.0);
     // Held in place at the spawn until the countdown is over; looking around is fine.
+    // Dead, it is put back each frame we see through a teammate (`see_through`).
+    if !p.alive {
+        p.scope_close = false;
+        if p.pov.is_none() {
+            p.scope_close_by = 0.0;
+        }
+    }
     if !p.alive || frozen {
         return;
     }
@@ -1071,6 +1091,14 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
 
     let aiming = held.aim && !p.unarmed && !p.reloading() && p.slot != KNIFE_SLOT && p.hand.is_none();
     p.aim += (aiming as u8 as f32 - p.aim) * (dt * p.weapon().aim_rate).min(1.0);
+    // Aiming through a scope the dash key toggles the closer zoom instead of dashing.
+    let scoped = aiming && sight(p.sight_id()).overlay;
+    if !scoped {
+        p.scope_close = false;
+    } else if p.dash_queued {
+        p.scope_close = !p.scope_close;
+    }
+    p.scope_close_by += (p.scope_close as u8 as f32 - p.scope_close_by) * (dt * 12.0).min(1.0);
 
     let top_speed = if p.crouching {
         t.crouch_speed
@@ -1140,7 +1168,7 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
 
     // Dash: redirect all momentum where you are steering, with a minimum
     // speed, and off the ground a little hop.
-    if p.dash_queued && p.dash_cooldown <= 0.0 && t.dash_speed > 0.0 {
+    if p.dash_queued && !scoped && p.dash_cooldown <= 0.0 && t.dash_speed > 0.0 {
         p.dash_cooldown = t.dash_cooldown;
         let dir = if wish == Vec3::ZERO { forward } else { wish };
         let speed = p.vel.with_y(0.0).length().max(t.dash_speed);
@@ -1744,7 +1772,8 @@ fn send_state(player: Res<LocalPlayer>, mut connection: ResMut<Connection>) {
             pitch: player.pitch,
             flags: (player.crouching as u8 * FLAG_CROUCH)
                 | (player.reloading() as u8 * FLAG_RELOAD)
-                | ((player.aim > 0.5) as u8 * FLAG_AIM),
+                | ((player.aim > 0.5) as u8 * FLAG_AIM)
+                | (player.scope_close as u8 * FLAG_SCOPE_CLOSE),
             weapon: player.weapon_id(),
             sight: player.sight_id(),
             spawn_seq: player.spawn_seq,
@@ -1916,6 +1945,47 @@ mod tests {
         let full = JUMP_SPEED * JUMP_SPEED / (2.0 * GRAVITY);
         let hop = top - start;
         assert!((hop - full / 4.0).abs() < 0.05, "dash hopped {hop} m, a jump {full} m");
+    }
+
+    #[test]
+    fn through_the_scope_the_dash_key_toggles_a_closer_zoom_instead() {
+        use crate::weapons::{LONGBOW, SCOPE};
+        let map = floor();
+        let hold = |p: &mut LocalPlayer, seconds: f32, held: &Held| {
+            for _ in 0..(seconds * 60.0) as u32 {
+                advance(p, 1.0 / 60.0, held, &map, DEFAULT_AIR_ACCEL.into(), false);
+            }
+        };
+        let mut p = standing(&map);
+        p.unarmed = false;
+        p.slot = 0;
+        p.guns[0] = GunSlot::full(LONGBOW, SCOPE);
+        let aimed = Held { aim: true, ..idle() };
+        hold(&mut p, 1.0, &aimed);
+        assert!(p.aim > 0.99 && p.scope_view() > 0.99);
+        let scope = sight(SCOPE).zoom;
+        assert!((p.zoom() - scope).abs() < 1e-3, "zoom {}", p.zoom());
+
+        p.dash_queued = true;
+        let start = p.pos;
+        hold(&mut p, 0.5, &aimed);
+        assert!(p.pos.distance(start) < 0.05, "dashed {} m", p.pos.distance(start));
+        assert!((p.zoom() - scope * SCOPE_CLOSE_ZOOM).abs() < 1e-3, "zoom {}", p.zoom());
+
+        p.dash_queued = true;
+        hold(&mut p, 0.5, &aimed);
+        assert!((p.zoom() - scope).abs() < 1e-3, "zoom {}", p.zoom());
+
+        // Zoomed in, letting go of aim forgets it; then the key dashes again.
+        p.dash_queued = true;
+        hold(&mut p, 0.5, &aimed);
+        hold(&mut p, 0.5, &idle());
+        hold(&mut p, 1.0, &aimed);
+        assert!((p.zoom() - scope).abs() < 1e-3, "zoom {}", p.zoom());
+        p.dash_queued = true;
+        let start = p.pos;
+        hold(&mut p, 0.2, &idle());
+        assert!(p.pos.distance(start) > 0.5, "no dash at the hip");
     }
 
     /// On a face of a Surf ramp, going down the hall at 18 m/s with the
