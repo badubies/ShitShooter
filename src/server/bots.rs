@@ -636,6 +636,13 @@ pub(crate) fn bot_move(
     } else {
         7.0
     };
+    // Hit, and slowed by it (`Kit::hurt_moves`): as much slower as a player is.
+    let speed = match player.kit.hurt_moves {
+        Some(hurt) if player.health < player.kit.health => {
+            speed * crate::movement::preset(hurt).run_speed / crate::movement::preset(player.kit.moves).run_speed
+        }
+        _ => speed,
+    };
     bot.retarget_in -= dt;
     let to_goal = (bot.goal - player.pos).with_y(0.0);
     // A new target (a conquest flag) takes over at once.

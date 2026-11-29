@@ -292,6 +292,9 @@ pub struct Kit {
     pub armor: i32,
     /// How they move: one of `movement::PRESETS`.
     pub moves: u8,
+    /// How they move once they have been hit, for the rest of the life;
+    /// `None`: as before.
+    pub hurt_moves: Option<u8>,
 }
 
 impl Kit {
@@ -304,6 +307,7 @@ impl Kit {
             health: MAX_HEALTH,
             armor: START_ARMOR,
             moves: MOVES_STANDARD,
+            hurt_moves: None,
         }
     }
 

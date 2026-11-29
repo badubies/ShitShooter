@@ -111,6 +111,16 @@ pub const RUNNER: MoveTuning = MoveTuning {
     ..STANDARD
 };
 
+/// A runner who has been shot once: a little slower on their feet, and
+/// slower again crouched, for the rest of the run.
+pub const RUNNER_HURT: MoveTuning = MoveTuning {
+    run_speed: 5.4,
+    crouch_speed: 3.0,
+    jump_speed: 6.0,
+    max_speed: 8.5,
+    ..RUNNER
+};
+
 /// Up on the platform with the rifle: a walk along it, feet on the ground.
 pub const SNIPER: MoveTuning = MoveTuning {
     run_speed: 4.0,
@@ -130,8 +140,9 @@ pub const SNIPER: MoveTuning = MoveTuning {
 pub const MOVES_STANDARD: u8 = 0;
 pub const MOVES_RUNNER: u8 = 1;
 pub const MOVES_SNIPER: u8 = 2;
+pub const MOVES_RUNNER_HURT: u8 = 3;
 
-pub static PRESETS: [MoveTuning; 3] = [STANDARD, RUNNER, SNIPER];
+pub static PRESETS: [MoveTuning; 4] = [STANDARD, RUNNER, SNIPER, RUNNER_HURT];
 
 /// Preset `id`, or the standard one for a number that is none.
 pub fn preset(id: u8) -> &'static MoveTuning {
@@ -158,6 +169,7 @@ mod tests {
         assert_eq!((t.slide_hill_speed, t.slide_hill_pull), (15.0, 0.5));
         assert_eq!(*preset(MOVES_STANDARD), STANDARD);
         assert_eq!((*preset(MOVES_RUNNER), *preset(MOVES_SNIPER)), (RUNNER, SNIPER));
+        assert_eq!(*preset(MOVES_RUNNER_HURT), RUNNER_HURT);
         assert_eq!(*preset(200), STANDARD);
     }
 }

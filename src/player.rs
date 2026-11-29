@@ -356,6 +356,8 @@ pub struct LocalPlayer {
     pub can_throw: bool,
     /// How we move this life (see `movement.rs`): the preset our kit names.
     pub moves: &'static MoveTuning,
+    /// How we move once hit, for the rest of this life (`Kit::hurt_moves`).
+    pub hurt_moves: Option<&'static MoveTuning>,
     /// Which racing mode this is, if any.
     pub racing: Racing,
     /// The racing modes: our run along the course, timed step by step.
@@ -454,6 +456,7 @@ impl Default for LocalPlayer {
             one_gun: false,
             can_throw: true,
             moves: &STANDARD,
+            hurt_moves: None,
             racing: Racing::No,
             run: Run::default(),
             run_events: Vec::new(),
@@ -702,6 +705,7 @@ fn handle_net(
                     one_gun: one_gun(kit),
                     can_throw: kit.grenades,
                     moves: movement::preset(kit.moves),
+                    hurt_moves: kit.hurt_moves.map(movement::preset),
                     racing,
                     // Coming into a race already under way: on its clock.
                     run: Run {
@@ -747,6 +751,9 @@ fn handle_net(
                 player.health = *health;
                 player.armor = *armor;
                 player.damage_flash = 1.0;
+                if let Some(hurt) = player.hurt_moves {
+                    player.moves = hurt;
+                }
                 let attacker_at = || {
                     remotes
                         .iter()

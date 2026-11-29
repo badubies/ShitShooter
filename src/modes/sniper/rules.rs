@@ -9,7 +9,7 @@ use super::{INTERMISSION, LAPS, ROLE_RUNNER, ROLE_SNIPER, RUNNER_HEALTH, TURN_TI
 use crate::{
     custom::{FINISH_ZONE, SNIPER_ROLE},
     modes::{Guns, Kill, Kit, ModeSnap, ModeStats, Rules},
-    movement::{MOVES_RUNNER, MOVES_SNIPER},
+    movement::{MOVES_RUNNER, MOVES_RUNNER_HURT, MOVES_SNIPER},
     protocol::{PlayerId, Winner},
     server::Server,
     weapons::LONGBOW,
@@ -110,6 +110,7 @@ fn kit(server: &Server, id: PlayerId) -> Kit {
             health: RUNNER_HEALTH,
             armor: 0,
             moves: MOVES_RUNNER,
+            hurt_moves: Some(MOVES_RUNNER_HURT),
             ..Kit::unarmed()
         }
     }
@@ -402,13 +403,18 @@ mod tests {
         assert!(server.players[&sniper].cooking.is_none());
     }
 
-    /// One hit to the body is lived through, and never got over: the next
-    /// one is the end of the run, however long after.
+    /// One hit to the body is lived through, and never got over: the runner
+    /// is slowed by it, and the next one is the end of the run, however
+    /// long after.
     #[test]
     fn a_runner_lives_through_one_body_shot_and_stays_hurt() {
         let (mut server, _) = sniper_match(3);
         let sniper = sniper_of(&server);
         let runner = runners(&server)[0];
+        assert_eq!(server.players[&runner].kit.hurt_moves, Some(MOVES_RUNNER_HURT));
+        assert_eq!(server.players[&sniper].kit.hurt_moves, None);
+        let (fresh, hurt) = (crate::movement::preset(MOVES_RUNNER), crate::movement::preset(MOVES_RUNNER_HURT));
+        assert!(hurt.run_speed < fresh.run_speed && hurt.crouch_speed < fresh.crouch_speed);
         let body = crate::weapons::weapon(LONGBOW).damage;
         server.damage(runner, sniper, body, LONGBOW);
         assert!(server.players[&runner].alive);
