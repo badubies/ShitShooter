@@ -1,9 +1,10 @@
 //! A red rim round enemies while we aim through a sight, drawn only inside
 //! the sight's window: the glass of a reflex, 2x or 3x sight, or the lens of
 //! the scope. Like the teammates' outline (`remote.rs`) it is the inside of a
-//! copy of the body and head a little larger than them, but sized every frame
-//! to stand out by the same few pixels however far off they are, so it still
-//! shows at range. It is depth tested: nobody behind cover is given away.
+//! copy of the body and head a little larger than them. It stands out a set
+//! distance from them, so it thins with distance like they do, but never to
+//! less than a pixel and a half, so it still shows at range. It is depth
+//! tested: nobody behind cover is given away.
 
 use bevy::{
     asset::embedded_asset,
@@ -28,11 +29,11 @@ use crate::{
     world::{MainCamera, ViewModel},
 };
 
-/// How far the rim stands out, as a share of the view's height (about 4
-/// pixels at 1440p)...
-const RIM_WIDTH: f32 = 0.0028;
-/// ...but never less than this, in metres.
-const RIM_MIN: f32 = 0.01;
+/// How far the rim stands out from them, in metres (about 4 pixels at 1440p
+/// for somebody 9 m away through a 2x sight)...
+const RIM_WIDTH: f32 = 0.02;
+/// ...but never less than this many pixels, however far off they are.
+const RIM_MIN_PIXELS: f32 = 1.5;
 /// Its colour fully aimed: a strong red, nearly opaque, that holds up on a
 /// bright wall or sky.
 const RIM_COLOR: LinearRgba = LinearRgba::new(1.0, 0.02, 0.01, 0.9);
@@ -143,11 +144,12 @@ fn strength(player: &LocalPlayer) -> f32 {
 fn size_rims(
     session: Res<Session>,
     player: Res<LocalPlayer>,
-    camera: Single<(&Transform, &Projection), With<MainCamera>>,
+    camera: Single<(&Camera, &Transform, &Projection), With<MainCamera>>,
     mut rims: Query<(&EnemyRim, &ChildOf, &GlobalTransform, &mut Transform, &mut Visibility), Without<MainCamera>>,
     parents: Query<&Transform, (Without<EnemyRim>, Without<MainCamera>)>,
 ) {
-    let (eye, projection) = *camera;
+    let (camera, eye, projection) = *camera;
+    let height = camera.physical_viewport_size().map_or(1080.0, |size| size.y as f32);
     let fov = match projection {
         Projection::Perspective(perspective) => perspective.fov,
         _ => 1.0,
@@ -164,7 +166,9 @@ fn size_rims(
             continue;
         }
         let distance = global.translation().distance(eye.translation);
-        let width = (RIM_WIDTH * 2.0 * distance * (fov / 2.0).tan()).max(RIM_MIN);
+        // How many metres one pixel covers out there.
+        let pixel = 2.0 * distance * (fov / 2.0).tan() / height;
+        let width = RIM_WIDTH.max(RIM_MIN_PIXELS * pixel);
         let scale = if rim.head {
             Vec3::splat((HEAD_RADIUS + width) / HEAD_RADIUS)
         } else {
