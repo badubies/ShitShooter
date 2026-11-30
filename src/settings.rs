@@ -112,12 +112,13 @@ pub enum Action {
     Secondary,
     Knife,
     SwitchWeapon,
+    SwitchSight,
     Scores,
     Minimap,
 }
 
 impl Action {
-    pub const ALL: [Action; 19] = [
+    pub const ALL: [Action; 20] = [
         Action::Forward,
         Action::Back,
         Action::Left,
@@ -135,6 +136,7 @@ impl Action {
         Action::Secondary,
         Action::Knife,
         Action::SwitchWeapon,
+        Action::SwitchSight,
         Action::Scores,
         Action::Minimap,
     ];
@@ -160,6 +162,7 @@ impl Action {
             Action::Secondary => ("Secondary gun", "secondary", Key(KeyCode::Digit2)),
             Action::Knife => ("Knife", "knife", Key(KeyCode::Digit3)),
             Action::SwitchWeapon => ("Switch weapon", "switch_weapon", WheelUp),
+            Action::SwitchSight => ("Switch sight", "switch_sight", Key(KeyCode::KeyT)),
             Action::Scores => ("Scoreboard", "scores", Key(KeyCode::Tab)),
             Action::Minimap => ("Toggle minimap", "minimap", Key(KeyCode::KeyM)),
         }
@@ -524,7 +527,12 @@ impl Settings {
 
     /// Puts `sight` on the gun in a slot, if it takes it.
     pub fn set_sight(&mut self, slot: usize, sight: SightId) {
-        let gun = self.gun(slot);
+        self.put_sight(self.gun(slot), sight);
+    }
+
+    /// Puts `sight` on a gun, whichever slot it is in (or none: a mode's
+    /// kit), if it takes it.
+    pub fn put_sight(&mut self, gun: WeaponId, sight: SightId) {
         if sight != IRON_SIGHTS && !sights_for(gun).contains(&sight) {
             return;
         }
@@ -1622,7 +1630,7 @@ const CONTROL_GROUPS: &[(&str, &[Action])] = &[
     ),
     (
         "Weapons",
-        &[Action::Primary, Action::Secondary, Action::Knife, Action::SwitchWeapon],
+        &[Action::Primary, Action::Secondary, Action::Knife, Action::SwitchWeapon, Action::SwitchSight],
     ),
 ];
 
@@ -1856,6 +1864,21 @@ sight.Rifle = 3x sight
         settings.set_sight(1, REFLEX);
         assert_eq!(settings.sight_for(smg), REFLEX);
         assert_eq!(settings.sight_for(shotgun), IRON_SIGHTS, "each gun keeps its own");
+        // By gun, whatever is in the slots (a mode's kit).
+        settings.put_sight(KESTREL, THREE_X);
+        assert_eq!(settings.sight_for(KESTREL), THREE_X);
+        settings.put_sight(KESTREL, SCOPE);
+        assert_eq!(settings.sight_for(KESTREL), THREE_X, "the rifle takes no scope");
+    }
+
+    #[test]
+    fn the_sight_key_starts_on_t_and_is_kept() {
+        let settings = Settings::default();
+        assert_eq!(settings.bind(Action::SwitchSight, 0), Some(Bind::Key(KeyCode::KeyT)));
+        let mut rebound = settings.clone();
+        rebound.set_bind(Action::SwitchSight, 0, Bind::Key(KeyCode::KeyV));
+        let read = Settings::parse(&rebound.to_text());
+        assert_eq!(read.bind(Action::SwitchSight, 0), Some(Bind::Key(KeyCode::KeyV)));
     }
 
     #[test]

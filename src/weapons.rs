@@ -262,6 +262,18 @@ pub fn sight_on(weapon_id: WeaponId, wanted: SightId) -> SightId {
     }
 }
 
+/// The sight after `on` for a gun, as the loadout lists them: the iron
+/// sights, then each it takes, and round again. A gun without a mount keeps
+/// its iron sights.
+pub fn next_sight(gun: WeaponId, on: SightId) -> SightId {
+    let sights = sights_for(gun);
+    match sights.iter().position(|&sight| sight == on) {
+        Some(at) if at + 1 < sights.len() => sights[at + 1],
+        Some(_) => IRON_SIGHTS,
+        None => sights.first().copied().unwrap_or(IRON_SIGHTS),
+    }
+}
+
 /// How far a knife reaches, in metres.
 pub const KNIFE_RANGE: f32 = 2.6;
 
@@ -1221,6 +1233,23 @@ pub fn step_gun(current: WeaponId, other_slot: WeaponId, step: i32) -> WeaponId 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn next_sight_goes_round_every_sight_a_gun_takes() {
+        for gun in 0..=KNIFE {
+            let mut seen = vec![IRON_SIGHTS];
+            let mut on = next_sight(gun, IRON_SIGHTS);
+            while on != IRON_SIGHTS {
+                assert!(sights_for(gun).contains(&on), "{} got a sight it can't take", weapon(gun).name);
+                seen.push(on);
+                on = next_sight(gun, on);
+            }
+            let mut takes = vec![IRON_SIGHTS];
+            takes.extend_from_slice(sights_for(gun));
+            assert_eq!(seen, takes, "{}", weapon(gun).name);
+        }
+        assert_eq!(next_sight(KNIFE, IRON_SIGHTS), IRON_SIGHTS);
+    }
 
     #[test]
     fn the_table_is_consistent() {

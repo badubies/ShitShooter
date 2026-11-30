@@ -18,8 +18,8 @@ use crate::{
     },
     protocol::*,
     remote::{Gun, RemotePlayer, RemoteSystems},
-    settings::{Action, ActionInput},
-    weapons::{Cycle, KNIFE, KNIFE_RANGE, WeaponId, weapon},
+    settings::{Action, ActionInput, Settings},
+    weapons::{Cycle, KNIFE, KNIFE_RANGE, WeaponId, next_sight, takes_sights, weapon},
     world::{GameMap, SharedAssets, ViewModel},
 };
 
@@ -66,7 +66,7 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 Update,
                 (
-                    (fire, fly_bullets)
+                    (switch_sight, fire, fly_bullets)
                         .chain()
                         .after(PlayerSystems::Simulate)
                         .after(RemoteSystems)
@@ -174,6 +174,45 @@ pub fn throw_from(map: &map::Map, player: &LocalPlayer, lob: bool) -> (Vec3, Vec
     };
     let vel = (aim_dir + Vec3::Y * lift).normalize() * speed + player.vel * 0.6;
     (origin + aim_dir * reach, vel)
+}
+
+/// The sight key puts the next sight on the gun in hand. Like switching guns
+/// it takes a moment and abandons a reload, and the gun keeps that sight from
+/// then on, in the loadout too.
+fn switch_sight(
+    session: Res<Session>,
+    mut player: ResMut<LocalPlayer>,
+    mut sounds: MessageWriter<SoundCue>,
+    mut input: ParamSet<(ActionInput, ResMut<Settings>)>,
+) {
+    if !input.p0().just_pressed(Action::SwitchSight)
+        || !player.alive
+        || session.frozen()
+        || player.unarmed
+        || player.hand.is_some()
+    {
+        return;
+    }
+    let slot = player.slot;
+    let Some(gun) = player.guns.get_mut(slot) else {
+        return;
+    };
+    if !takes_sights(gun.weapon) {
+        return;
+    }
+    let weapon_id = gun.weapon;
+    gun.sight = next_sight(weapon_id, gun.sight);
+    gun.burst = 0;
+    let sight = gun.sight;
+    player.draw = weapon(weapon_id).draw;
+    player.reload = 0.0;
+    sounds.write(SoundCue {
+        sound: Sound::Draw,
+        at: None,
+    });
+    let mut settings = input.p1();
+    settings.put_sight(weapon_id, sight);
+    settings.save();
 }
 
 fn fire(
