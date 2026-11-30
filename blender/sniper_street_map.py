@@ -19,6 +19,7 @@ car. Saves blender/sniper_street.blend and exports
 Run with:
 blender --background --factory-startup --python blender/sniper_street_map.py -- <repo root>
 """
+import contextlib
 import math
 import os
 import random
@@ -40,6 +41,18 @@ for obj in list(scene.objects):
 rng = random.Random(11)
 rad = math.radians
 TAU = math.tau
+
+
+@contextlib.contextmanager
+def own_dice(seed):
+    """What is made inside this draws from dice of its own, so that adding
+    something to the map leaves everything made after it as it was."""
+    global rng
+    kept, rng = rng, random.Random(seed)
+    try:
+        yield
+    finally:
+        rng = kept
 
 
 # ---------------------------------------------------------------- materials
@@ -448,8 +461,11 @@ def stand(p, side, y0, y1, back=0.0):
 
 
 def ruin(name, wall, length, depth=13.0):
-    """A building that came down: its back wall, a few piers of its front
-    and two of its floors, lying where they fell. In a building's frame."""
+    """A building that came down: its back wall, two of its floors, lying
+    where they fell, and the ground floor of its front, still standing,
+    its windows shut and broken off above. In a building's frame. Nobody
+    gets in: behind its front a runner would be out of the sniper's sight
+    all the way along it."""
     p = Prop(name, BUILDINGS)
     third = length / 3
     for k, h in enumerate((11.0, 7.5, 13.5)):
@@ -458,18 +474,40 @@ def ruin(name, wall, length, depth=13.0):
         p.box((depth - 3.6, 0.4, h - 0.3), (depth - 0.6, length * reach, h), FLOOR_SLAB)
     bays = max(2, round(length / 3.1))
     bay = length / bays
+    # The front was a few piers with gaps between them once, and the map's
+    # dice still fall as they did for those. What shut it has its own.
+    own = random.Random(name)
     for k in range(bays + 1):
         h = rng.choice((0.9, 1.6, 2.8, 4.2, 4.2, 6.8, 7.5))
-        if k not in (0, bays) and rng.random() < 0.2:
-            continue
-        p.box((0, max(0.0, k * bay - 0.75), 0), (0.5, min(length, k * bay + 0.75), h), wall)
-        if h >= 4.2 and k < bays and rng.random() < 0.6:
-            p.box((0.05, k * bay, 3.35), (0.5, (k + 1) * bay, 4.2 + rng.uniform(0.2, 0.9)), wall)
-        if k < bays and rng.random() < 0.7:
-            p.box((0.05, k * bay, 0), (0.5, (k + 1) * bay, rng.uniform(0.3, 0.9)), wall)
+        tall = k in (0, bays) or rng.random() >= 0.2
+        top = None
+        if tall:
+            if h >= 4.2 and k < bays and rng.random() < 0.6:
+                top = 4.2 + rng.uniform(0.2, 0.9)
+            if k < bays and rng.random() < 0.7:
+                rng.uniform(0.3, 0.9)
+        # A pier, no lower than the ground floor's ceiling.
+        p.box((0, max(0.0, k * bay - 0.75), 0), (0.5, min(length, k * bay + 0.75), h if tall and h >= 4.2 else own.uniform(4.2, 5.6)), wall)
+        if k == bays:
+            break
+        # Between it and the next: the wall under a window and over it, and
+        # the window boarded, shuttered or bricked up.
+        y0, y1 = k * bay, (k + 1) * bay
+        p.box((0.05, y0, 0), (0.5, y1, 0.45), wall)
+        p.box((0.05, y0, 3.35), (0.5, y1, top or own.uniform(4.2, 4.9)), wall)
+        fill, front = own.choice(((BOARDS, 0.2), (BOARDS, 0.2), (SHUTTER, 0.24), (wall, 0.14)))
+        p.box((front, y0 + 0.75, 0.45), (0.42, y1 - 0.75, 3.35), fill)
     p.obox((depth * 0.55, length * 0.33, 2.3), (depth * 0.8, length * 0.5, 0.35), FLOOR_SLAB, rot=(rad(4), rad(-22), rad(5)))
     p.obox((depth * 0.5, length * 0.74, 1.4), (depth * 0.7, length * 0.4, 0.35), FLOOR_SLAB, rot=(rad(-6), rad(-14), rad(-8)))
     return p
+
+
+def shut_front(side, y0, y1):
+    """An invisible wall in a ruin's front, on up from it: nobody gets over
+    it off the rubble lying against it."""
+    p = Prop("clip front", MARKERS)
+    p.box((0.25, 0, 0), (0.42, y1 - y0, 30), T_WALL)
+    stand(p, side, y0, y1)
 
 
 def buildings():
@@ -479,6 +517,7 @@ def buildings():
     p, _ = building("office block", WALL_GREY, 23, 7, boarded=((2, 1),), cold=((5, 5),), shut=(1, 2, 5), doors=(3,))
     stand(p, -1, 17, 40)
     stand(ruin("fallen house", BRICK_BROWN, 18), -1, 40, 58)
+    shut_front(-1, 40, 58)
     p, _ = building("shops", PLASTER_PALE, 26, 4, lit=((6, 2),), boarded=((1, 1), (4, 3)), shut=(0, 3, 6), doors=(2, 5),
                     awnings=((0, 1, AWNING_RED), (3, 4, AWNING_GREEN), (6, 7, AWNING_RED)))
     stand(p, -1, 58, CROSS0)
@@ -500,6 +539,7 @@ def buildings():
     p, diner_top = building("diner", PLASTER_PALE, 14, 2, boarded=((0, 0), (3, 1)), doors=(2,), awnings=((0, 1, AWNING_RED),), roof=2)
     stand(p, 1, 70, CROSS0)
     stand(ruin("fallen works", WALL_GREY, 28), 1, CROSS1, 124)
+    shut_front(1, CROSS1, 124)
     p, _ = building("mill", BRICK_BROWN, 24, 5, boarded=((1, 1), (2, 1), (6, 3)), shut=(0, 3, 7), doors=(5,))
     stand(p, 1, 124, 148)
     p, _ = building("exchange", PLASTER_GREEN, 18.5, 6, boarded=((0, 1), (2, 0), (4, 3)), doors=(1,))
@@ -1155,28 +1195,34 @@ def middle_stretch():
 
 
 def junction():
-    """The cross street, shut off a little way down either side, and the
-    helicopter that came down in the middle of it."""
+    """The cross street, walled off at the corners either side (down it a
+    runner would be out of the sniper's sight), and the helicopter that
+    came down in the middle of it."""
     helicopter(0.6, 90.4, 28)
     van(SILVER, -6.0, 93.4, -86)
     car("sedan", GREEN, 6.2, 87.0, 97)
     car("suv", BLUE, 5.6, 93.8, 64, burnt=True)
     traffic_light(-8.6, 96.8, 0)
     traffic_light(8.6, 83.2, 180, fallen=True)
-    # The left arm: somebody camped here.
+    # The left arm: somebody camped here, and still keeps a fire this side
+    # of the wall.
     container(BOX_GREEN, -23.2, 86.9, 3, stacked=BOX_RED)
     container(BOX_RUST, -23.4, 92.95, -2)
-    drums(-16.2, 89.6, 3, fire=380)
+    drums(-12.3, 89.4, 3, fire=200)
     crates(-18.4, 92.8, 5, yaw=30)
-    earth_bags(-14.4, 86.6, 3, yaw=90)
+    earth_bags(-15.4, 86.6, 3, yaw=90)
     tyres(-19.5, 86.4, 6)
     # The right arm: a lorry tried it.
-    box_truck(17.8, 89.6, 80, burnt=True)
+    box_truck(18.6, 89.6, 80, burnt=True)
     blast_walls(23.0, 90.0, 8, height=3.6, yaw=90)
-    car("sedan", BLACK, 14.5, 93.2, 250)
+    car("sedan", BLACK, 17.0, 93.2, 250)
+    # The walls across both, from corner to corner, and nobody over them.
+    with own_dice("cross street walls"):
+        for s in (-1, 1):
+            blast_walls(s * (FRONT + 1.1), (CROSS0 + CROSS1) / 2, 9, height=3.6, yaw=90)
     for s in (-1, 1):
         p = Prop("clip cross street", MARKERS)
-        p.box((s * 25.5 - 0.3, CROSS0 - 1, 0), (s * 25.5 + 0.3, CROSS1 + 1, 30), T_WALL)
+        p.box((s * (FRONT + 1.1) - 0.08, CROSS0 - 1, 0), (s * (FRONT + 1.1) + 0.08, CROSS1 + 1, 30), T_WALL)
         p.build()
     litter("litter 3", 84, 96, 24, 8)
     junk(-17.6, 88.0, ("mattress", "sofa"), yaw=200, spread=2.4)
@@ -1279,13 +1325,11 @@ def alleys():
 
 
 def weather():
-    """A light mist over the whole street and down its side streets, and
-    steam from the grates."""
+    """A light mist over the whole street, and on the right behind the wall
+    and the ruin's front, where the sniper sees over them, and steam from
+    the grates."""
     mist(-16, 16, -6, 198)
-    for s in (-1, 1):
-        mist(*sorted((s * 16, s * 26)), CROSS0, CROSS1)
-    mist(-26, -16, 40, 58)
-    mist(16, 26, CROSS1, 124)
+    mist(16, 26, CROSS0, 124)
     grate(-6.8, 34.6, 4)
     grate(4.2, 44.6, -8)
     grate(0.4, 67.6, 12)

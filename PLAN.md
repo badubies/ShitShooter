@@ -161,6 +161,16 @@ destroyed cars, debris and whatever else for cover.
     `fog.rs`; where the mist lies and the grates are, `weather()` in the
     map's script.
 
+- [x] Nowhere off the street to run on unseen (asked for on 2026-11-29).
+  Both ruins could be walked through behind the building next to them (17 m
+  on the left, 27 m on the right), and so could the cross street's arms.
+  The ruins' ground floor fronts now stand, windows shut, and a row of
+  blast walls closes each arm at the corner, with an invisible wall on up
+  from all four. The alleys are as they were: 5 m deep, nowhere to go.
+  - What was added draws from dice of its own (`own_dice`, and `own` in
+    `ruin`), so the rubble, the litter and everything else the script
+    rolls for came out as before. Do the same when adding to the map.
+
 To tune by playing: the moon (`moon.data.energy`), `shitshooter_ambient`
 and the fog at the bottom of the script, each lamp's and fire's watts where
 it is made, and what stands where in `far_stretch` to `near_stretch`. How
