@@ -1009,10 +1009,36 @@ impl Map {
     /// Walking into a steep side of a ramp whose top is no higher than
     /// `STEP_UP` above your feet (the side of a flight of stairs, the edge of
     /// a rock) lifts you onto it, as onto a ledge, if what you would stand
-    /// on there is walkable. Where the box's centre ends up, if it does.
+    /// on there is walkable. Something no higher than that all over (a stone,
+    /// a cone, a brick) is stepped onto like the top of a block, whatever its
+    /// sides are like: the first face the box would come down on is often a
+    /// side too steep to stand on, and you would stop dead against a pebble.
+    /// Where the box's centre ends up, if it does.
     fn step_onto_ramp(&self, pos: Vec3, half: Vec3) -> Option<f32> {
-        let stood = self.ramp_floor(pos + Vec3::Y * STEP_UP, half, STEP_UP)? + 1e-3;
-        (stood > pos.y && self.is_free(pos.with_y(stood), half)).then_some(stood)
+        let fits = |stood: f32| stood > pos.y && self.is_free(pos.with_y(stood), half);
+        let floor = self.ramp_floor(pos + Vec3::Y * STEP_UP, half, STEP_UP).map(|center| center + 1e-3);
+        if let Some(stood) = floor.filter(|stood| fits(*stood)) {
+            return Some(stood);
+        }
+        // Onto the top of what the box is in, if every one of them is low.
+        let feet = pos.y - half.y;
+        let mut top: Option<f32> = None;
+        let near: Box<dyn Iterator<Item = usize>> = if self.ramp_grid.covers(self.ramps.len()) {
+            Box::new(self.ramp_grid.near(pos - half, pos + half))
+        } else {
+            Box::new(0..self.ramps.len())
+        };
+        for index in near {
+            let ramp = &self.ramps[index];
+            if ramp.push_out(pos, half).is_some() {
+                if ramp.max.y - feet > STEP_UP {
+                    return None;
+                }
+                top = Some(top.map_or(ramp.max.y, |top| top.max(ramp.max.y)));
+            }
+        }
+        let stood = top? + half.y + 1e-3;
+        fits(stood).then_some(stood)
     }
 
     /// The first ramp a box clear of them at `center` would touch moving
@@ -1729,6 +1755,49 @@ mod tests {
         assert!((pos.y - PLAYER_HALF.y - 2.8).abs() < 0.01, "top of the stairs: {pos}");
         assert_eq!(run_for(&map, &mut pos, Vec3::new(-5.0, 0.0, 0.0), 60), 0);
         assert!((pos.y - PLAYER_HALF.y).abs() < 0.01 && pos.x < 1.5, "back down: {pos}");
+    }
+
+    /// A pointed lump on the floor, `high` tall, its sides much too steep
+    /// to stand on (like the stones littering Sniper Street).
+    fn lump(high: f32) -> Map {
+        let mut map = Map::empty(0);
+        shell(&mut map.blocks, FLOOR, WALL);
+        let r = 0.2;
+        let corners = vec![
+            Vec3::new(-r, 0.0, -r),
+            Vec3::new(r, 0.0, -r),
+            Vec3::new(r, 0.0, r),
+            Vec3::new(-r, 0.0, r),
+            Vec3::new(0.03, high, -0.02),
+        ];
+        let faces = vec![vec![0, 1, 2, 3], vec![0, 1, 4], vec![1, 2, 4], vec![2, 3, 4], vec![3, 0, 4]];
+        map.ramps.push(Ramp::solid(corners, faces, COVER));
+        map.finish()
+    }
+
+    /// Something lower than `STEP_UP` all over is stepped over whatever its
+    /// sides are like, from any way you come at it, standing or crouched.
+    #[test]
+    fn a_stone_lower_than_a_step_is_stepped_over() {
+        for high in [0.2, 0.35, 0.48] {
+            let map = lump(high);
+            for (k, half) in (0..16).flat_map(|k| [(k, PLAYER_HALF), (k, CROUCH_HALF)]) {
+                let way = Quat::from_rotation_y(k as f32 * std::f32::consts::TAU / 16.0) * Vec3::X;
+                let mut pos = -way * 3.0 + Vec3::Y * half.y;
+                let dt = 1.0 / 60.0;
+                let (mut vel, mut grounded) = (Vec3::ZERO, true);
+                for _ in 0..60 {
+                    vel = Vec3::new(way.x * 6.5, vel.y - 22.0 * dt, way.z * 6.5);
+                    let was = grounded;
+                    grounded = map.move_and_slide(&mut pos, &mut vel, half, dt);
+                    if was && !grounded && vel.y <= 0.0 && map.snap_to_ground(&mut pos, half, STEP_UP.max(6.5 * dt)) {
+                        grounded = true;
+                        vel.y = 0.0;
+                    }
+                }
+                assert!(pos.dot(way) > 3.0 && (pos.y - half.y).abs() < 0.01, "{high} m stone, heading {k}: stuck at {pos}");
+            }
+        }
     }
 
     #[test]
