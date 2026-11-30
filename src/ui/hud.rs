@@ -1488,6 +1488,9 @@ pub(super) struct ScopeLens;
 #[derive(Component)]
 pub(super) struct ScopeSide;
 
+/// The scope lens's rim, as a share of its radius: it is black beyond.
+pub const SCOPE_LENS_RIM: f32 = 0.97;
+
 /// Pixels across the scope's lens texture.
 pub(super) const SCOPE_LENS_SIZE: u32 = 1024;
 
@@ -1526,7 +1529,7 @@ pub fn mask_image(size: u32, rgb: [u8; 3], alpha: impl Fn(f32, f32, f32) -> f32)
 /// through the centre, thick posts towards the edge), darkening to black at
 /// the rim and beyond it.
 pub(super) fn scope_lens_image() -> Image {
-    let rim = 0.97;
+    let rim = SCOPE_LENS_RIM;
     let (thin, thick, posts_from) = (0.0026, 0.012, 0.36);
     mask_image(SCOPE_LENS_SIZE, [0, 0, 0], |u, v, pixel| {
         // How much of a pixel lies within `half` of a line `distance` away.

@@ -113,9 +113,6 @@ pub struct SharedAssets {
     /// The outline around teammates: drawn on the inside of a copy of the
     /// model a little larger than it, so only a rim shows around the edge.
     pub ally_outline: Handle<StandardMaterial>,
-    /// The same rim round enemies, faint red, while we aim through a sight
-    /// (see `LocalPlayer::sight_view`). See-through: its alpha follows the aim.
-    pub enemy_outline: Handle<StandardMaterial>,
 }
 
 /// The grenade models, indexed by `GrenadeKind`. Made by `art/grenades.py`.
@@ -166,13 +163,6 @@ fn setup(
         base_color: BLUE,
         unlit: true,
         cull_mode: Some(Face::Front),
-        ..default()
-    });
-    let enemy_outline = materials.add(StandardMaterial {
-        base_color: Color::NONE,
-        unlit: true,
-        cull_mode: Some(Face::Front),
-        alpha_mode: AlphaMode::Blend,
         ..default()
     });
 
@@ -270,7 +260,6 @@ fn setup(
         armor_base,
         dark,
         ally_outline,
-        enemy_outline,
     });
 }
 

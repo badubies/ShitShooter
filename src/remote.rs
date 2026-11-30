@@ -12,7 +12,8 @@ use crate::{
     player::{GRAVITY, LocalPlayer, PlayerSystems, magazine_out},
     gun_model::{FittedModels, GunHolder, GunModelSystems, GunPart, PartKind},
     protocol::*,
-    ui::{BLUE, RED},
+    sight_rim::{EnemyRim, Rims},
+    ui::BLUE,
     weapons::{SightId, WeaponId, weapon},
     world::{GameMap, MainCamera, SharedAssets},
 };
@@ -23,8 +24,6 @@ const INTERP_DELAY: f64 = 0.075;
 
 /// How far the outline around a teammate stands out from them.
 const OUTLINE: f32 = 0.035;
-/// How see-through the outline round an enemy is, fully aimed through a sight.
-const ENEMY_OUTLINE_ALPHA: f32 = 0.35;
 /// A teammate's name floats this far above the middle of their box.
 const TAG_HEIGHT: f32 = 1.3;
 
@@ -143,11 +142,11 @@ fn show_guns(remotes: Query<&RemotePlayer>, mut guns: Query<(&Gun, &mut Visibili
     }
 }
 
-/// The rim drawn around another player (see `SharedAssets::ally_outline`),
-/// one on the body and one on the head: in our team's colour on a teammate,
-/// faint red on an enemy while we aim through a sight (`show_outlines`).
+/// The rim drawn around a teammate (see `SharedAssets::ally_outline`), one
+/// on the body and one on the head. Shown only when they are on our team.
+/// Enemies have a rim of their own, seen through a sight (`sight_rim.rs`).
 #[derive(Component)]
-struct Outline(PlayerId);
+struct AllyOutline(PlayerId);
 
 /// A teammate's name over their head, seen through walls.
 #[derive(Component)]
@@ -172,6 +171,7 @@ fn apply_snapshots(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut index: ResMut<RemoteIndex>,
     mut local: ResMut<LocalPlayer>,
+    rims: Res<Rims>,
     mut remotes: Query<(&mut RemotePlayer, &mut Visibility, &Transform)>,
 ) {
     let Some(SnapshotMsg(snapshot)) = snapshots.read().last() else {
@@ -250,10 +250,21 @@ fn apply_snapshots(
             );
             let outline = |mesh: &Handle<Mesh>, scale: Vec3| {
                 (
-                    Outline(snap.id),
+                    AllyOutline(snap.id),
                     Mesh3d(mesh.clone()),
                     MeshMaterial3d(assets.ally_outline.clone()),
                     Transform::from_scale(scale),
+                    NotShadowCaster,
+                    Visibility::Hidden,
+                )
+            };
+            // And the rim an enemy has through a sight, sized as it is drawn.
+            let rim = |mesh: &Handle<Mesh>, head: bool| {
+                (
+                    EnemyRim { id: snap.id, head },
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(rims.0.clone()),
+                    Transform::default(),
                     NotShadowCaster,
                     Visibility::Hidden,
                 )
@@ -294,7 +305,7 @@ fn apply_snapshots(
                             Mesh3d(model.body.clone()),
                             MeshMaterial3d(material.clone()),
                             Transform::from_xyz(0.0, BODY_Y, 0.0),
-                            children![outline(&model.body, body_outline)],
+                            children![outline(&model.body, body_outline), rim(&model.body, false)],
                         ),
                         (
                             HeadPivot,
@@ -304,10 +315,10 @@ fn apply_snapshots(
                                 (
                                     Mesh3d(model.head.clone()),
                                     MeshMaterial3d(material),
-                                    children![outline(
-                                        &model.head,
-                                        Vec3::splat((HEAD_RADIUS + OUTLINE) / HEAD_RADIUS)
-                                    )],
+                                    children![
+                                        outline(&model.head, Vec3::splat((HEAD_RADIUS + OUTLINE) / HEAD_RADIUS)),
+                                        rim(&model.head, true),
+                                    ],
                                 ),
                                 // Visor: shows which way they are facing.
                                 (
@@ -824,14 +835,12 @@ fn interpolate(
     }
 }
 
-/// Teammates get an outline, in our team's colour. Enemies get a faint red
-/// one, only while we aim through a sight (`LocalPlayer::sight_view`).
+/// Teammates get an outline, in our team's colour; nobody else does.
 fn show_outlines(
     session: Res<Session>,
-    player: Res<LocalPlayer>,
     assets: Res<SharedAssets>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut outlines: Query<(&Outline, &mut MeshMaterial3d<StandardMaterial>, &mut Visibility)>,
+    mut outlines: Query<(&AllyOutline, &mut Visibility)>,
 ) {
     let color = BLUE;
     if materials.get(&assets.ally_outline).is_some_and(|material| material.base_color != color)
@@ -839,21 +848,9 @@ fn show_outlines(
     {
         material.base_color = color;
     }
-    let sighted = player.sight_view();
-    let enemy_color = RED.with_alpha(ENEMY_OUTLINE_ALPHA * sighted);
-    if materials.get(&assets.enemy_outline).is_some_and(|material| material.base_color != enemy_color)
-        && let Some(mut material) = materials.get_mut(&assets.enemy_outline)
-    {
-        material.base_color = enemy_color;
-    }
-    for (outline, mut material, mut visibility) in &mut outlines {
+    for (outline, mut visibility) in &mut outlines {
         let ally = session.team_mode() && !session.enemies(session.my_id, outline.0);
-        let enemy = !ally && session.enemies(session.my_id, outline.0);
-        let wanted = if ally { &assets.ally_outline } else { &assets.enemy_outline };
-        if material.0 != *wanted {
-            material.0 = wanted.clone();
-        }
-        visibility.set_if_neq(if ally || (enemy && sighted > 0.0) {
+        visibility.set_if_neq(if ally {
             Visibility::Inherited
         } else {
             Visibility::Hidden

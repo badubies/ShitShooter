@@ -25,7 +25,7 @@ use crate::{
     custom::{FINISH_ZONE, SNIPER_ROLE},
     loadout::{Choice, LoadoutScreen},
     remote::{Corpse, RemotePlayer, Spectate},
-    weapons::{Class, GUN_COUNT, IRON_SIGHTS, KESTREL, THRESHER, TWO_X, WeaponId, weapon},
+    weapons::{Class, GUN_COUNT, IRON_SIGHTS, KESTREL, LONGBOW, SCOPE, THRESHER, TWO_X, WeaponId, weapon},
     ui::{FinalScoresOpen, MatchChoice, PickerOpen},
     world::GameMap,
     settings::{Settings, SettingsMenu, SettingsTab},
@@ -625,12 +625,12 @@ fn selftest_play(
                 test.capture("teammate.png");
             }
         }
-        // The nearest enemy, aimed at through the 2x sight from a free spot a
-        // few metres off with a clear view of them: a faint red outline round
-        // them. Before the look at every gun in the solo modes, after the look
+        // The nearest enemy, aimed at through the 2x sight and then the
+        // scope from a free spot a few metres off with a clear view of them:
+        // a red rim round them, inside the sight's window only. Before the look at every gun in the solo modes, after the look
         // at a teammate in the team modes; then back where we were.
         let when = if session.team_mode() { session.countdown < 0.9 } else { session.countdown >= 2.6 };
-        if when && player.alive && captured.sighted < FRAMES_SIGHTED {
+        if when && player.alive && captured.sighted < SIGHTED_LOOKS.len() as u32 * FRAMES_SIGHTED {
             let enemy = remotes
                 .iter()
                 .filter(|(remote, _)| remote.alive && session.enemies(session.my_id, remote.id))
@@ -652,18 +652,21 @@ fn selftest_play(
                     player.yaw = (-to.x).atan2(-to.z);
                     player.pitch = to.y.atan2(to.with_y(0.0).length());
                     player.slot = 0;
-                    player.guns[0] = GunSlot { weapon: KESTREL, sight: TWO_X, ..gun };
+                    let (weapon, sight, file) = SIGHTED_LOOKS[(captured.sighted / FRAMES_SIGHTED) as usize];
+                    player.guns[0] = GunSlot { weapon, sight, ..gun };
                     player.aim = 1.0;
                     captured.sighted += 1;
-                    if captured.sighted == FRAMES_SIGHTED - 1 {
+                    if captured.sighted % FRAMES_SIGHTED == FRAMES_SIGHTED - 1 {
                         println!(
-                            "[selftest] an enemy {:.1} m away through the 2x sight, sight view {:.2}",
+                            "[selftest] an enemy {:.1} m away through the {}, sight view {:.2}, scope view {:.2}",
                             to.length(),
-                            player.sight_view()
+                            crate::weapons::sight(sight).name,
+                            player.sight_view(),
+                            player.scope_view()
                         );
-                        test.capture("enemy_sighted.png");
+                        test.capture(file);
                     }
-                    if captured.sighted == FRAMES_SIGHTED {
+                    if captured.sighted == SIGHTED_LOOKS.len() as u32 * FRAMES_SIGHTED {
                         player.guns[0] = gun;
                         player.aim = 0.0;
                         player.teleport(from);
@@ -672,7 +675,7 @@ fn selftest_play(
                 // Nobody here yet: wait for them.
                 None if enemy.is_none() => {}
                 None => {
-                    captured.sighted = FRAMES_SIGHTED;
+                    captured.sighted = u32::MAX;
                     println!("[selftest] no clear view of an enemy to look at through a sight");
                 }
             }
@@ -1395,8 +1398,11 @@ struct Captured {
     sighted_from: Option<(GunSlot, Vec3)>,
 }
 
-/// Frames the look at an enemy through a sight lasts.
+/// Frames each look at an enemy through a sight lasts...
 const FRAMES_SIGHTED: u32 = 4;
+/// ...with these guns and sights, and the pictures taken.
+const SIGHTED_LOOKS: [(WeaponId, crate::weapons::SightId, &str); 2] =
+    [(KESTREL, TWO_X, "enemy_sighted.png"), (LONGBOW, SCOPE, "enemy_scoped.png")];
 
 /// Tallies the sound cues of a self-test run: (own, others') per kind.
 #[derive(Resource, Default, Debug)]

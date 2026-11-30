@@ -73,6 +73,8 @@ mod scenery;
 #[cfg(feature = "client")]
 mod settings;
 #[cfg(feature = "client")]
+mod sight_rim;
+#[cfg(feature = "client")]
 mod textures;
 #[cfg(feature = "client")]
 mod ui;
@@ -405,7 +407,7 @@ fn run_game(args: LaunchArgs) {
             (net::NetPlugin, browser::BrowserPlugin),
             (world::WorldPlugin, scenery::SceneryPlugin, textures::TexturesPlugin, fog::FogPlugin),
             player::PlayerPlugin,
-            remote::RemotePlugin,
+            (remote::RemotePlugin, sight_rim::SightRimPlugin),
             combat::CombatPlugin,
             grenade::GrenadePlugin,
             (ping::PingPlugin, modes::ClientPlugin, minimap::MinimapPlugin),
