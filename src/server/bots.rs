@@ -3,8 +3,16 @@
 
 use super::*;
 
-pub(crate) const BOT_NAMES: [&str; 8] = [
+/// Far more than a full server holds, so no two bots ever share a name.
+pub(crate) const BOT_NAMES: [&str; 64] = [
     "Clanker", "Tinhead", "Bolt", "Rusty", "Sprocket", "Gizmo", "Widget", "Scrap",
+    "Cogsworth", "Gearbox", "Rivet", "Servo", "Piston", "Ratchet", "Dynamo", "Flux",
+    "Socket", "Diode", "Capacitor", "Toaster", "Blender", "Microwave", "Roomba", "Fridge",
+    "Kettle", "Spatula", "Wrench", "Spanner", "Crowbar", "Hammerhead", "Nutcase", "Washer",
+    "Gasket", "Sparky", "Zapper", "Buzzkill", "Glitch", "Bugsy", "Byte", "Nibble",
+    "Pixel", "Lag", "Ping", "Packet", "Bitrot", "Segfault", "Nullptr", "Overflow",
+    "Tinfoil", "Copperbottom", "Oilcan", "Chrome", "Magneto", "Coil", "Fuse", "Breaker",
+    "Junkyard", "Scrapheap", "Rustbucket", "Doorstop", "Paperweight", "Beepboop", "Whirr", "Klunk",
 ];
 
 // How well bots fight. They see enemies in front of them, or close by, or
@@ -931,7 +939,15 @@ impl Server {
         }
         let id = self.next_bot_id;
         self.next_bot_id += 1;
-        let name = format!("[bot] {}", BOT_NAMES[(id as usize - 1) % BOT_NAMES.len()]);
+        // A random name no bot here already has.
+        let taken = |n: &str| self.players.values().any(|p| p.name.strip_prefix("[bot] ") == Some(n));
+        let free: Vec<&str> = BOT_NAMES.iter().copied().filter(|n| !taken(n)).collect();
+        let pick = if free.is_empty() {
+            BOT_NAMES[(id as usize - 1) % BOT_NAMES.len()]
+        } else {
+            free[next_random(&mut self.rng) as usize % free.len()]
+        };
+        let name = format!("[bot] {pick}");
         self.join_counter += 1;
         let player = self.new_player(name, Some(Bot::new()));
         self.players.insert(id, player);
