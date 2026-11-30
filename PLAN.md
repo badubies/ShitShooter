@@ -1,5 +1,148 @@
 # Plan
 
+## Round 12: one way to make maps
+
+Asked for on 2026-11-30, after Sniper Street had shipped with the picture
+the game takes by itself and the user asked what the best way is for an
+agent to make a map. Today there are two:
+
+- The built-in maps are Rust code (`valley.rs`, `summit.rs`, ...). They
+  have terrain, roads, props, flags and bases, a hill, jump pads and armor,
+  but only an agent can change them, by editing numbers, and each one adds
+  to the game's code.
+- Maps made in Blender are files the game reads (`custom.rs`), built by a
+  script (`blender/sniper_street_map.py`) and exported to `assets/maps/`.
+  The user can open the `.blend` and move a car, players make theirs the
+  same way, and the host sends the file to whoever joins. But a file holds
+  only solids, lights, mist, spawns and a course, so only arenas, courses
+  and sniper maps can be made like this (`custom::lacks`: "a map file
+  cannot have flags", "cannot mark a hill").
+
+Sniper Street went the Blender way because the sniper mode reads its
+sniper spawn and finish from map files only (`Map::posts`, `Map::zones`),
+and the yard it replaced was one.
+
+Decided: every new map is made the Blender way, a script in `blender/`
+that builds the `.blend` and exports the file. The built-in maps stay as
+they are; no new one is made in code. First what a file can hold, since
+without it a conquest map cannot be made this way; then the tour and the
+checks, which are an agent's eyes; then the rest.
+
+- [ ] 1. A map file holds everything a built-in map has. For each, the
+  exporter reads it from the scene, `custom.rs` builds it, **Check map**
+  says what is wrong with it, and `blender/README.md` says how to make it.
+  Bump `format` once; older files still read.
+  - **Props**, from the library the built-in maps are dressed with
+    (`art/map_props.py` builds `art/map_props.blend`, the models'
+    `assets/models/map/*.glb` and their collision in `src/props.rs`). The
+    game already draws them, collides with them and sees and paths round
+    them (`Map::props`); a file only has to list them.
+    - In Blender: the add-on's Props list links a model from
+      `art/map_props.blend` into the scene as a collection instance, at
+      the 3D cursor, so the real model is seen and follows the library
+      when a model changes. A script does the same with a helper,
+      `prop("car", x, y, turn=90)`.
+    - In the file, by name: `{"prop": "house_warm", "at": [...], "turn":
+      90, "scale": 1}`. Looked up by name, never by number, so the library
+      can be reordered without breaking a map (the built-in maps go by
+      number, which is why new models go at the end of the list).
+    - A model with collision boxes turns only by quarter turns: its boxes
+      stay square to the map (`Prop::boxes`), so a car at 37° would block
+      as if it stood square. **Check map** says so and the exporter
+      refuses it. One with only solids (roofs, rocks, stairs) turns any
+      way. Only about the vertical, and scaled the same every way.
+    - Only the library's models: a file cannot bring a model of its own,
+      as those who join have only what ships with the game. A map that
+      needs a new one adds it to `map_props.py` first, as Summit did the
+      watchtower and the tank wreck.
+    - Props are for upright things there are many of (buildings, trees,
+      crates, fences). Sniper Street's wrecks lie at all angles and stay
+      solids; its file is 830 KB, mostly cars written out piece by piece,
+      and goes to everyone who joins: where props fit, they shrink it.
+  - **Terrain**: the game's ground is a square grid of heights with a
+    colour at each corner (`Terrain`), stood on exactly as drawn.
+    - In Blender: a mesh named `terrain`, of any shape: a grid sculpted
+      by hand, a Displace modifier with noise, the landscape add-on, a
+      heightmap. The exporter does not copy it but samples it: a ray
+      straight down at every corner of a grid 2 m apart (as Summit's; the
+      sidebar can change it), the height where it hits. So the game always
+      gets a clean grid, whatever the mesh is. A script makes it from a
+      height function, with `terrain.rs`'s noise (`noise`, `fractal`)
+      written again in the add-on's helpers, and the user can sculpt it
+      after.
+    - Colours: the mesh's vertex colours where it has them (Vertex Paint),
+      sampled at the same corners; otherwise the game's grass.
+    - The ground between corners is a straight slope, so an edge between
+      corners comes out a slope. A bank too steep to walk has its top and
+      bottom on grid lines, as Summit's terraces are (even metres); Check
+      map marks banks that can be walked up. A real cliff is the `cliff`
+      prop or a solid.
+    - In the file, the heights packed: 16-bit centimetres in one base64
+      string. A 300 m map at 2 m is 23,000 heights: 46 KB, some 60 KB in
+      base64; written as numbers it would be several times that.
+  - **Roads**: a curve named `road`, with a `width` and `paved` (custom
+    properties), sampled into points; the game draws the strip over the
+    ground as on Valley. The ground under it is as the author made it: the
+    game does not level it. The add-on can have a **Flatten under road**
+    button.
+  - Flags and team bases (`flag A`... with their spawns, `spawn blue`,
+    `spawn red`), the hill, jump pads (where they throw you), armor spots.
+  - Not this round: water (Valley's creek is a thing of its own).
+  - Then `lacks` says what a file still needs for each mode, and a test
+    plays a small conquest map from a file that
+    `blender/example_conquest_map.py` builds: terrain, a road, props,
+    flags and bases.
+- [ ] 2. The script is the map, and a hand edit survives it. Today running
+  a map's script again puts everything back where the script has it,
+  wiping whatever the user moved in the `.blend`. Read back what was
+  moved (by object name, against where the script put it) so it can go
+  into the script's numbers: e.g. `blender/placements.py <map>.blend`
+  printing each thing that moved and where to. Until then, ask the user
+  before running a script over a `.blend` they may have touched.
+- [ ] 3. `--map-tour <dir> --map <name>`: the same views of any map, with
+  no code written for it. The whole map from above, each spawn and base,
+  over each flag, the hill and the finish, and along the way between
+  them, with the frame rate at each stop. Built on the picture camera in
+  `map_pictures.rs` (`Shot`: draws off screen and waits until the picture
+  settles), so it needs no match and never takes the focus. It takes over
+  from the self-test's views made for one map (the sniper's street stops,
+  conquest's flight over a map) where those only look.
+- [ ] 4. Checks every shipped map passes, in
+  `custom::tests::the_shipped_maps_can_be_played`: no spawn in a solid or
+  in the air; bots (`nav.rs`) get from every spawn to every flag, the hill
+  and the finish; nowhere to fall off but on a course; within a budget of
+  solids, and of frame rate at the tour's stops. Each mode adds its own,
+  as the sniper's (nobody comes in where the sniper sees) and Summit's
+  (nobody sees into a base from the high ground) do now.
+- [ ] 5. Bots play it: the self-test, on any map with a mode that has
+  bots, says where they got stuck and which parts of the map nobody went
+  to (a coarse grid of where they have been).
+
+How an agent makes a map (once 1 to 4 are done; until then, as far as they
+go):
+
+1. A brief for the user before anything is built: the layout as a sketch,
+   how players move through it and where they see each other from, what
+   the mode needs, how big and for how many. Build once they agree. Summit
+   came from a friend's sketch, and was better for it.
+2. The script, as `sniper_street_map.py` is made: one object a thing, each
+   part drawing from dice of its own (`own_dice`), and what is to be tuned
+   by playing in numbers near the top.
+3. `cargo test`, then the tour. Look at every picture, fix, and again.
+4. Its picture with `--map-picture`, the command at the top of the script
+   (see "Before you start").
+5. To the user to play, with a list of what to tune by playing, as each
+   round here ends.
+
+Worth knowing:
+
+- `--map-picture` and `--from`/`--at` take Blender's coordinates; the game's
+  are (x, z, -y) of them. The self-test prints the game's.
+- A second checkout built with the same `target` folder (`CARGO_TARGET_DIR`)
+  leaves its own binary in `target/debug`, and `cargo run` here may not
+  build over it: three self-tests in round 11's follow-up ran the old code
+  without a word. `touch src/main.rs` before building again.
+
 ## Round 11: Summit, a second big map
 
 A conquest map the size of Valley (300 m across, 8 against 8), after a
