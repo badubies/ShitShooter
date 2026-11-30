@@ -964,23 +964,28 @@ impl Map {
         (normal.y < 0.999).then_some(normal)
     }
 
-    /// The first ramp a box at `center` overlaps: which way to push it out, and how far.
-    fn ramp_contact(&self, center: Vec3, half: Vec3) -> Option<(Vec3, f32)> {
+    /// The first ramp a box at `center` overlaps: which way to push it out,
+    /// how far, and how high the ramp's top is.
+    fn ramp_contact(&self, center: Vec3, half: Vec3) -> Option<(Vec3, f32, f32)> {
+        let touch = |ramp: &Ramp| ramp.push_out(center, half).map(|(out, depth)| (out, depth, ramp.max.y));
         if !self.ramp_grid.covers(self.ramps.len()) {
-            return self.ramps.iter().find_map(|ramp| ramp.push_out(center, half));
+            return self.ramps.iter().find_map(touch);
         }
-        self.ramp_grid.near(center - half, center + half).find_map(|index| self.ramps[index].push_out(center, half))
+        self.ramp_grid.near(center - half, center + half).find_map(|index| touch(&self.ramps[index]))
     }
 
     /// Takes a box out of the ramps it went into. Off a walkable face it is
     /// lifted straight up and stands, as on the ground, so it does not slide
     /// down a gentle slope; off a steep one it is pushed square out of it and
-    /// keeps all its speed along the face. Returns true if it stands.
+    /// keeps all its speed along the face (surfing). The steep side of
+    /// something lower than the box (a lump of rubble, a spike) is a wall:
+    /// running into it does not carry you up it and throw you over the top.
+    /// Returns true if it stands.
     fn slide_off_ramps(&self, pos: &mut Vec3, vel: &mut Vec3, half: Vec3) -> bool {
         let mut grounded = false;
         // A few times over, for where two ramps meet.
         for _ in 0..4 {
-            let Some((out, depth)) = self.ramp_contact(*pos, half) else {
+            let Some((out, depth, top)) = self.ramp_contact(*pos, half) else {
                 break;
             };
             if out.y >= WALKABLE {
@@ -994,6 +999,17 @@ impl Map {
                 if vel.y <= 0.0 {
                     vel.y = 0.0;
                     grounded = true;
+                }
+            } else if out.y > 0.0 && top < pos.y + half.y {
+                // Out sideways, as far as it takes to clear the face, losing
+                // only the speed into it across the ground.
+                let flat = out.with_y(0.0);
+                let across = flat.length();
+                let side = flat / across;
+                *pos += side * (depth / across);
+                let into = vel.dot(side);
+                if into < 0.0 {
+                    *vel -= side * into;
                 }
             } else {
                 *pos += out * depth;
@@ -1154,7 +1170,7 @@ impl Map {
                 vel[axis] = if impact > 1.5 { -vel[axis] * restitution / grip } else { 0.0 };
                 hardest = hardest.max(impact);
             }
-            if let Some((normal, depth)) = self.ramp_contact(*pos, half) {
+            if let Some((normal, depth, _)) = self.ramp_contact(*pos, half) {
                 *pos += normal * depth;
                 let into = vel.dot(normal);
                 if into < 0.0 {
@@ -1796,6 +1812,33 @@ mod tests {
                     }
                 }
                 assert!(pos.dot(way) > 3.0 && (pos.y - half.y).abs() < 0.01, "{high} m stone, heading {k}: stuck at {pos}");
+            }
+        }
+    }
+
+    /// Running into the steep side of something too high to step onto but
+    /// lower than you are (a spike of rubble) is running into a wall: it
+    /// does not carry you up its side and throw you over it.
+    #[test]
+    fn a_spike_does_not_throw_you_over_it() {
+        for high in [0.7, 1.0] {
+            let map = lump(high);
+            for (k, half) in (0..16).flat_map(|k| [(k, PLAYER_HALF), (k, CROUCH_HALF)]) {
+                let way = Quat::from_rotation_y(k as f32 * std::f32::consts::TAU / 16.0) * Vec3::X;
+                let mut pos = -way * 3.0 + Vec3::Y * half.y;
+                let dt = 1.0 / 60.0;
+                let (mut vel, mut grounded, mut highest) = (Vec3::ZERO, true, 0.0_f32);
+                for _ in 0..60 {
+                    vel = Vec3::new(way.x * 6.5, vel.y - 22.0 * dt, way.z * 6.5);
+                    let was = grounded;
+                    grounded = map.move_and_slide(&mut pos, &mut vel, half, dt);
+                    if was && !grounded && vel.y <= 0.0 && map.snap_to_ground(&mut pos, half, STEP_UP.max(6.5 * dt)) {
+                        grounded = true;
+                        vel.y = 0.0;
+                    }
+                    highest = highest.max(pos.y - half.y);
+                }
+                assert!(highest < 0.01, "{high} m spike, heading {k}, {half}: thrown up {highest} m");
             }
         }
     }
