@@ -595,6 +595,16 @@ impl LocalPlayer {
         }
     }
 
+    /// 0 -> 1 as we come up to the eye through a sight other than the iron
+    /// sights (a scope's too), while armed: enemies get a faint outline then.
+    pub fn sight_view(&self) -> f32 {
+        if (self.alive || self.pov.is_some()) && !self.unarmed && self.sight_id() != IRON_SIGHTS {
+            ((self.aim - 0.5) / 0.4).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
     pub fn weapon(&self) -> &'static Weapon {
         weapon(self.weapon_id())
     }

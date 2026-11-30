@@ -625,6 +625,58 @@ fn selftest_play(
                 test.capture("teammate.png");
             }
         }
+        // The nearest enemy, aimed at through the 2x sight from a free spot a
+        // few metres off with a clear view of them: a faint red outline round
+        // them. Before the look at every gun in the solo modes, after the look
+        // at a teammate in the team modes; then back where we were.
+        let when = if session.team_mode() { session.countdown < 0.9 } else { session.countdown >= 2.6 };
+        if when && player.alive && captured.sighted < FRAMES_SIGHTED {
+            let enemy = remotes
+                .iter()
+                .filter(|(remote, _)| remote.alive && session.enemies(session.my_id, remote.id))
+                .map(|(_, transform)| transform.translation)
+                .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)));
+            let spot = enemy.and_then(|enemy| {
+                [9.0, 6.0, 4.0].into_iter().find_map(|distance| {
+                    (0..16)
+                        .map(|i| enemy + Quat::from_rotation_y(i as f32 * std::f32::consts::TAU / 16.0) * Vec3::Z * distance)
+                        .find(|spot| map.0.is_free(*spot, PLAYER_HALF) && map.0.line_of_sight(*spot + Vec3::Y * 0.6, enemy))
+                        .map(|spot| (spot, enemy))
+                })
+            });
+            match spot {
+                Some((spot, enemy)) => {
+                    let (gun, from) = *captured.sighted_from.get_or_insert((player.guns[0], player.pos));
+                    player.teleport(spot);
+                    let to = enemy - player.eye();
+                    player.yaw = (-to.x).atan2(-to.z);
+                    player.pitch = to.y.atan2(to.with_y(0.0).length());
+                    player.slot = 0;
+                    player.guns[0] = GunSlot { weapon: KESTREL, sight: TWO_X, ..gun };
+                    player.aim = 1.0;
+                    captured.sighted += 1;
+                    if captured.sighted == FRAMES_SIGHTED - 1 {
+                        println!(
+                            "[selftest] an enemy {:.1} m away through the 2x sight, sight view {:.2}",
+                            to.length(),
+                            player.sight_view()
+                        );
+                        test.capture("enemy_sighted.png");
+                    }
+                    if captured.sighted == FRAMES_SIGHTED {
+                        player.guns[0] = gun;
+                        player.aim = 0.0;
+                        player.teleport(from);
+                    }
+                }
+                // Nobody here yet: wait for them.
+                None if enemy.is_none() => {}
+                None => {
+                    captured.sighted = FRAMES_SIGHTED;
+                    println!("[selftest] no clear view of an enemy to look at through a sight");
+                }
+            }
+        }
         return;
     }
     if player.hit_marker > 0.0 && !captured.marker {
@@ -1337,7 +1389,14 @@ struct Captured {
     /// Frames into the look at every gun, and the gun to put back after it.
     gallery: u32,
     gallery_gun: Option<GunSlot>,
+    /// Frames into the look at an enemy through a sight, and the gun and
+    /// place to put back after it.
+    sighted: u32,
+    sighted_from: Option<(GunSlot, Vec3)>,
 }
+
+/// Frames the look at an enemy through a sight lasts.
+const FRAMES_SIGHTED: u32 = 4;
 
 /// Tallies the sound cues of a self-test run: (own, others') per kind.
 #[derive(Resource, Default, Debug)]
