@@ -580,6 +580,11 @@ pub fn name(index: usize) -> Option<String> {
     MAPS.read().unwrap().get(index).map(|entry| entry.name.clone())
 }
 
+/// The `index`th one's file, when this game read it from one.
+pub fn path(index: usize) -> Option<PathBuf> {
+    MAPS.read().unwrap().get(index)?.path.clone()
+}
+
 /// True if the `index`th one is played in `mode`.
 pub fn plays(index: usize, mode: u8) -> bool {
     MAPS.read().unwrap().get(index).is_some_and(|entry| entry.modes.contains(&mode))

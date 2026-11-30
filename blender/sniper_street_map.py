@@ -18,6 +18,11 @@ car. Saves blender/sniper_street.blend and exports
 
 Run with:
 blender --background --factory-startup --python blender/sniper_street_map.py -- <repo root>
+
+Its picture in the lobby, "assets/maps/Sniper Street.jpg", is taken in the
+game, down the street from over the runners' roadblock to the overpass. Take
+it again when the map changes:
+cargo run -- --map-picture "assets/maps/Sniper Street.jpg" --map "sniper street" --from 5,4,26 --at 0,125,6 --fov 42 --exposure 0.7
 """
 import contextlib
 import math

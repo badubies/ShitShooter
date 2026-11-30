@@ -27,6 +27,24 @@ A lobby server (`--hub`) or a dedicated one (`--server`) offers the maps in the 
 
 If a map file can't be played (it's broken, or made by an older version of the exporter), it's left out of the picker, and the reason is in the game's log.
 
+## The map's picture
+
+The lobby's map cards and match button show a picture of each map. The game takes one of your map itself, the first time it's the map behind the lobby: from above, at a slant, with the whole map in it (a map by night is brightened a little so it can be made out). It takes it again after each **Export again**, and a player who joins your game takes one of the map you send them. The pictures it takes are kept beside the game's `settings.txt`, in `map pictures`, not with the map.
+
+To choose the picture yourself, put it beside the map's file under the same name: `<map name>.jpg` (or `.png`) next to `<map name>.json`, 16:9 (640×360 is plenty). That one is always used, so replace it or delete it once the map no longer looks like it. A shipped map's picture goes in `assets/maps/` with it, and every player gets it with the map.
+
+The game takes that picture for you, as it looks in the game, from where you say:
+
+```
+cargo run -- --map-picture "assets/maps/<map name>.jpg" --map "<map name>" --from X,Y,Z --at X,Y,Z
+```
+
+`--from` is where the camera stands and `--at` what it looks at, in Blender's coordinates (Z up), as you built the map. `--fov <degrees>` is how much it takes in, up and down (the game's own is 70, a narrower one like 40 flattens a long view), and `--exposure <stops>` makes it brighter (or, below 0, darker). The game opens the map without taking the focus, waits until the picture stops changing, saves it at 640×360 and quits, in about ten seconds.
+
+**A map that ships needs a picture made like this**, not the one the game takes by itself. If you're an agent making a map, take a few from different places, look at each at the size of the lobby's match button (112×63) as well as full size, and ship the one that best shows what the map is about. Put the command you used in the map's script, so the picture can be taken again when the map changes.
+
+In the list of lobbies, a map made in Blender has no picture: the list doesn't say which one it is.
+
 ## How the game reads the scene
 
 Blender's metres are the game's metres, and Z is up. Players are about 1.8 m tall and run at 9.5 m/s. On a surf ramp they top out at 45 m/s.
@@ -98,7 +116,7 @@ It has no `start`. The sniper walks and cannot jump, so a wall round the platfor
 blender --background --factory-startup --python blender/example_sniper_map.py -- <repo root>
 ```
 
-The map the mode ships with, **Sniper Street**, is built the same way, by [`sniper_street_map.py`](sniper_street_map.py): a street at night between two rows of buildings, the runners behind a roadblock at one end and the sniper on an overpass at the other, with wrecked cars, a bus on its side, containers, blast walls and the rubble of two buildings between them. It saves [`sniper_street.blend`](sniper_street.blend) and exports `assets/maps/Sniper Street.json`. Everything in it is one object a thing (a car, a row of blast walls, a heap of rubble), so to change the map, open the `.blend`, move things about and **Export again**; to change what a car or a building is made of, change the script and run it again (which puts everything back where the script has it).
+The map the mode ships with, **Sniper Street**, is built the same way, by [`sniper_street_map.py`](sniper_street_map.py): a street at night between two rows of buildings, the runners behind a roadblock at one end and the sniper on an overpass at the other, with wrecked cars, a bus on its side, containers, blast walls and the rubble of two buildings between them. It saves [`sniper_street.blend`](sniper_street.blend) and exports `assets/maps/Sniper Street.json`. Everything in it is one object a thing (a car, a row of blast walls, a heap of rubble), so to change the map, open the `.blend`, move things about and **Export again**; to change what a car or a building is made of, change the script and run it again (which puts everything back where the script has it). Its picture, `assets/maps/Sniper Street.jpg`, looks down the street from over the runners' roadblock to the overpass; the command that takes it is at the top of the script.
 
 ## Surf tips
 

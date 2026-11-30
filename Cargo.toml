@@ -10,7 +10,7 @@ default = ["client"]
 # Raspberry Pi or any Linux box: see "Running a lobby server" in the README.
 client = [
     "bevy/default", "bevy/wav", "bevy/jpeg", "bevy/system_clipboard",
-    "dep:winit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation",
+    "dep:winit", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:image",
 ]
 
 [dependencies]
@@ -22,6 +22,8 @@ renet_netcode = { version = "2.0.1", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 # Maps made in Blender are JSON files (see `src/custom.rs`).
 serde_json = "1.0.154"
+# Saving map pictures (`src/map_pictures.rs`). The same version Bevy uses.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"], optional = true }
 
 # Only for setting the window's icon: Bevy has no setting for it. Must stay the
 # same winit version Bevy uses.

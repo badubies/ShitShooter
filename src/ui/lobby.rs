@@ -134,12 +134,19 @@ pub(super) fn team_tint(color: Color, left: bool) -> impl Bundle {
     )
 }
 
-pub(super) fn spawn_lobby(mut commands: Commands, session: Res<Session>, asset_server: Res<AssetServer>) {
+pub(super) fn spawn_lobby(
+    mut commands: Commands,
+    session: Res<Session>,
+    asset_server: Res<AssetServer>,
+    mut map_pictures: ResMut<crate::map_pictures::MapPictures>,
+    mut images: ResMut<Assets<Image>>,
+) {
     commands.insert_resource(PickerOpen(false));
     commands.insert_resource(FinalScoresOpen(false));
     let share = session.share_address.clone();
     let server_label = session.server_label.clone();
-    let pictures: Vec<_> = (0..crate::map::count()).map(|id| crate::browser::map_picture(&asset_server, id)).collect();
+    let pictures: Vec<_> =
+        (0..crate::map::count()).map(|id| map_pictures.get(id, &asset_server, &mut images)).collect();
     let modes = (0..modes::count()).map(|mode| {
         (
             MatchChoice::Mode(mode),

@@ -53,6 +53,8 @@ mod gun_model;
 #[cfg(feature = "client")]
 mod loadout;
 #[cfg(feature = "client")]
+mod map_pictures;
+#[cfg(feature = "client")]
 mod menu;
 #[cfg(feature = "client")]
 mod minimap;
@@ -129,6 +131,10 @@ pub struct LaunchArgs {
     pub map: Option<u8>,
     /// Hidden developer option: play a scripted match and save screenshots here.
     pub selftest: Option<String>,
+    /// Hidden developer option: save a picture of `--map` from `--from`,
+    /// looking at `--at`, to ship with it, and quit.
+    #[cfg(feature = "client")]
+    pub map_picture: Option<map_pictures::PictureOrder>,
 }
 
 #[cfg(feature = "client")]
@@ -188,6 +194,14 @@ LOBBY SETTINGS (for --host, --server, and each lobby a --hub opens):
 
 fn parse_args() -> Result<LaunchArgs, String> {
     let mut args = LaunchArgs::default();
+    let mut mode_given = false;
+    // `--map-picture` and how it is taken.
+    let mut picture: Option<String> = None;
+    let (mut from, mut at, mut fov, mut exposure): (Option<[f32; 3]>, Option<[f32; 3]>, Option<f32>, f32) = (None, None, None, 0.0);
+    fn point(flag: &str, text: String) -> Result<[f32; 3], String> {
+        let parts: Vec<f32> = text.split(',').map(|part| part.trim().parse::<f32>()).collect::<Result<_, _>>().map_err(|_| format!("{flag} wants X,Y,Z, not '{text}'"))?;
+        parts.try_into().map_err(|_| format!("{flag} wants X,Y,Z, not '{text}'"))
+    }
     let mut iter = std::env::args().skip(1);
     while let Some(flag) = iter.next() {
         let mut value = |what: &str| {
@@ -229,6 +243,7 @@ fn parse_args() -> Result<LaunchArgs, String> {
                     .ok_or_else(|| format!("unknown bot difficulty '{name}' (try: easy, normal, hard)"))? as u8;
             }
             "--mode" => {
+                mode_given = true;
                 let name = value("name")?;
                 args.server.mode = modes::by_key(&name).ok_or_else(|| format!("unknown mode '{name}' (try: {})", modes::keys()))?;
             }
@@ -248,9 +263,38 @@ fn parse_args() -> Result<LaunchArgs, String> {
                 args.server.air_accel = accel;
             }
             "--selftest" => args.selftest = Some(value("directory")?),
+            "--map-picture" => picture = Some(value("file")?),
+            "--from" => from = Some(point(&flag, value("X,Y,Z")?)?),
+            "--at" => at = Some(point(&flag, value("X,Y,Z")?)?),
+            "--fov" => fov = Some(number::<f32>(&flag, value("degrees")?)?.clamp(5.0, 120.0)),
+            "--exposure" => exposure = number::<f32>(&flag, value("stops")?)?,
             "--help" | "-h" => return Err(String::new()),
             other => return Err(format!("unknown option '{other}'")),
         }
+    }
+    if let Some(file) = picture {
+        let (Some(id), Some(from), Some(at)) = (args.map, from, at) else {
+            return Err("--map-picture needs --map, --from and --at".to_string());
+        };
+        if !mode_given && let Some(mode) = (0..modes::count()).find(|mode| map::plays(id, *mode)) {
+            args.server.mode = mode;
+        }
+        // Blender's (x, y, z), Z up, as the map was made: the game's Y is up.
+        let game = |[x, y, z]: [f32; 3]| bevy::math::Vec3::new(x, z, -y);
+        #[cfg(feature = "client")]
+        {
+            args.map_picture = Some(map_pictures::PictureOrder {
+                file: file.into(),
+                map: id,
+                mode: args.server.mode,
+                from: game(from),
+                at: game(at),
+                fov: fov.map_or(player::BASE_FOV, f32::to_radians),
+                exposure,
+            });
+        }
+        #[cfg(not(feature = "client"))]
+        let _ = (file, game(from), game(at), fov, exposure);
     }
     // A course on its own means a race.
     if map::is_course(args.server.map) && args.server.mode == modes::MODE_FFA {
@@ -367,7 +411,7 @@ fn main() {
 /// Opens the game window and runs the game until it is closed.
 #[cfg(feature = "client")]
 fn run_game(args: LaunchArgs) {
-    if args.selftest.is_some() {
+    if args.selftest.is_some() || args.map_picture.is_some() {
         attach_console(false);
     }
 
@@ -379,7 +423,7 @@ fn run_game(args: LaunchArgs) {
 
     // The self-test's window opens behind whatever has focus, to watch or
     // not: it draws off screen (see `devtools`), whatever covers it.
-    let focused = args.selftest.is_none();
+    let focused = args.selftest.is_none() && args.map_picture.is_none();
     let exit = App::new()
         .add_plugins(
             DefaultPlugins
@@ -414,7 +458,7 @@ fn run_game(args: LaunchArgs) {
             paint::PaintPlugin,
             paint_editor::PaintEditorPlugin,
             gun_model::GunModelPlugin,
-            loadout::LoadoutPlugin,
+            (loadout::LoadoutPlugin, map_pictures::MapPicturesPlugin),
             // Before the UI, which starts from the saved settings.
             (settings::SettingsPlugin, graphics::GraphicsPlugin),
             (ui::UiPlugin, menu::MenuPlugin, weapon_panel::WeaponPanelPlugin),

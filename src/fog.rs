@@ -47,7 +47,7 @@ const FORWARD: f32 = 0.15;
 const MIST_GLOW: f32 = 3.0;
 const STEAM_GLOW: f32 = 3.5;
 /// Steps along each line of sight through a piece of fog.
-const STEPS: u32 = 40;
+pub(crate) const STEPS: u32 = 40;
 
 /// A vent's plume, bottom to top, for a vent of size 1: where each part
 /// starts and ends above the grate, how wide it is, how thick (as `MIST` is,

@@ -192,7 +192,8 @@ fn explain(err: &AskError, server: SocketAddr) -> String {
 }
 
 /// The picture of map `id`, from `assets/ui/maps`: the built-in ones have
-/// one, the ones made in Blender do not.
+/// one. The ones made in Blender have theirs from `map_pictures.rs`, in the
+/// lobby; in the list of lobbies, the server's maps are not known.
 pub(crate) fn map_picture(asset_server: &AssetServer, id: u8) -> Option<Handle<Image>> {
     let name = MAP_NAMES.get(id as usize)?;
     Some(asset_server.load(format!("ui/maps/{}.jpg", name.to_lowercase())))

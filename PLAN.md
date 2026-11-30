@@ -832,6 +832,14 @@ Picked from PR #4: **loadout layout 1 (Arrows)**, **weapon panel 1 (Compact)**,
   extend its script when a step adds something to look at. F12 saves a
   screenshot to `screenshots/`. Feel and tuning (steps 3, 7, 9) need the user
   to play: ask them.
+- **A new map ships with its picture**, composed in the game, as the lobby
+  shows it: a built-in map's in `assets/ui/maps/<name>.jpg` (from a view the
+  self-test flies to), one made in Blender beside its file,
+  `assets/maps/<name>.jpg`, taken with `--map-picture` (see "The map's
+  picture" in `blender/README.md`). Never ship a map on the picture the game
+  takes by itself: the user did not like Sniper Street's. Try a few views,
+  look at them at 112×63 (the match button's size), and pick the one that
+  shows what the map is about.
 - **Git:** commit straight to `main`, never on a branch. One step, one
   commit, or a few if a step is big. Do not push unless the user asks: every
   push to `main` builds a release that the launcher installs for every player.
