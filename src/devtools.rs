@@ -794,11 +794,14 @@ fn selftest_play(
     test.top_speed = test.top_speed.max(player.horizontal_speed());
 
     // Standing still on a conquest flag, at the end.
-    let on_flag = session.mode == MODE_CONQUEST && test.step >= 14;
-    if on_flag {
+    let on_flag = session.mode == MODE_CONQUEST && test.step >= 20;
+    // And under a zipline, and on it, with only the keys those steps press.
+    let on_zip = !map.0.ziplines.is_empty() && (13..=18).contains(&test.step);
+    if on_flag || on_zip {
         keys.release(KeyCode::KeyW);
         keys.release(KeyCode::KeyD);
-        if let Some(flag) = map.0.flags.iter().find(|flag| flag.holds(player.pos)) {
+        if on_flag
+            && let Some(flag) = map.0.flags.iter().find(|flag| flag.holds(player.pos)) {
             let to = flag.pos + Vec3::Y * 6.0 - player.eye();
             player.yaw = (-to.x).atan2(-to.z);
             player.pitch = to.y.atan2(to.with_y(0.0).length());
@@ -808,7 +811,7 @@ fn selftest_play(
         keys.press(KeyCode::KeyD);
     }
     // Run for a while, then bunny hop, so both footsteps and landings happen.
-    if t > 3.5 && !on_flag {
+    if t > 3.5 && !on_flag && !on_zip {
         keys.press(KeyCode::Space);
     } else {
         keys.release(KeyCode::Space);
@@ -998,9 +1001,41 @@ fn selftest_play(
         println!("[selftest] shotgun aim {:.2} choke {:.2} spread {:.3}", player.aim, player.choke(), player.spread());
         test.capture("choke.png");
     }
+    // A map with ziplines: under the first cable by its first pole, looking
+    // along it; the use key takes hold, a picture on the way, and a jump off.
+    let cable = map.0.ziplines.first().copied();
+    if test.reached(13, 10.7)
+        && let Some(line) = cable
+    {
+        let under = line.point(crate::zipline::END + 0.5);
+        let drop = map.0.raycast(under, Vec3::NEG_Y, 60.0).unwrap_or(0.0);
+        player.teleport(under - Vec3::Y * (drop - PLAYER_HALF.y - 0.05));
+        let to = line.ends[1] - player.eye();
+        player.yaw = (-to.x).atan2(-to.z);
+        player.pitch = to.y.atan2(to.with_y(0.0).length());
+    }
+    if test.reached(14, 10.9) && cable.is_some() {
+        println!("[selftest] zipline in reach {}", player.zip_near);
+        test.capture("zipline.png");
+        keys.press(KeyCode::KeyE);
+    }
+    if test.reached(15, 11.0) {
+        keys.release(KeyCode::KeyE);
+    }
+    if test.reached(16, 11.6) && cable.is_some() {
+        println!("[selftest] riding {} at {:.1} m/s, {:.1?}", player.riding(), player.vel.length(), player.zip.map(|ride| ride.along));
+        test.capture("zipline_ride.png");
+        keys.press(KeyCode::Space);
+    }
+    if test.reached(17, 11.7) {
+        keys.release(KeyCode::Space);
+    }
+    if test.reached(18, 11.9) && cable.is_some() {
+        println!("[selftest] off the zipline: riding {} vel {:.1?}", player.riding(), player.vel);
+    }
     // (The map from the air, each flag and each base: `--map-tour`.)
     let conquest = session.mode == MODE_CONQUEST;
-    let (step, at) = (13, 10.9);
+    let (step, at) = (19, 12.0);
     // Conquest: onto the nearest flag, looking at its pole, and a look once
     // it is partly ours.
     if test.reached(step, at)
@@ -1038,8 +1073,8 @@ fn selftest_play(
     }
     let end = match () {
         _ if conquest => at + 7.6,
-        _ if teams && player.on_death_screen() && captured.loadout < 5 => 16.0,
-        _ => 11.2,
+        _ if teams && player.on_death_screen() && captured.loadout < 5 => 17.1,
+        _ => at + 0.3,
     };
     if test.reached(step + 4, end) {
         let me = session.roster.iter().find(|p| p.id == session.my_id);
@@ -1330,7 +1365,7 @@ fn count_cues(mut cues: MessageReader<crate::audio::SoundCue>, mut count: ResMut
             Sound::Hit | Sound::Headshot => &mut count.hits,
             Sound::Whiz(..) | Sound::Impact(_) => &mut count.near_misses,
             Sound::Kill => &mut count.kills,
-            Sound::Footstep(_) => &mut count.footsteps,
+            Sound::Footstep(_) | Sound::ZipOn | Sound::Zip => &mut count.footsteps,
             Sound::Land(_) => &mut count.landings,
             Sound::Draw
             | Sound::Rustle

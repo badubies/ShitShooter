@@ -1018,6 +1018,7 @@ pub(super) const TIPS: &[&str] = &[
     "Health comes back after a few seconds without getting hit.",
     "Armor takes damage before health and never comes back by itself: grab the blue plates.",
     "Crouch while running to slide.",
+    "Ziplines carry you either way, up or down: jump to leap off, crouch to drop. You can shoot from them.",
 ];
 
 /// The name of the key an action is bound to, in a little box.
@@ -1378,6 +1379,8 @@ pub(super) fn update_hud(
                         None => (format!("{name}  -  click to throw"), TEXT),
                     }
                 }
+                // A zipline's cable in reach.
+                None if player.alive && player.zip_near => (format!("{}  -  zipline", settings.key_name(Action::Use).to_uppercase()), TEXT),
                 None => (String::new(), ACCENT),
             },
             Hud::Kill => notice(&notices.kill, TEXT),

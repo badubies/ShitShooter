@@ -49,7 +49,7 @@ has eight bots (or `--bots <n>`) play that many seconds of the mode with no wind
 cargo test
 ```
 
-checks every map in `assets/maps/`: no spawn is inside something or in the air; bots have a way on foot from every spawn to every flag, the hill and the finish; nobody can walk, drop or jump their way off the map (courses aside); and it has no more than 5,000 solids. A sniper map is also checked for the sniper seeing where the runners come in. To have a map of your own checked before it ships, copy it into `assets/maps/` and run the tests.
+checks every map in `assets/maps/`: no spawn is inside something or in the air; bots have a way on foot from every spawn to every flag, the hill and the finish; nobody can walk, drop or jump their way off the map (courses aside); every zipline can be ridden from end to end with nothing in the rider's way, and lets go over something to land on; and it has no more than 5,000 solids. A sniper map is also checked for the sniper seeing where the runners come in. To have a map of your own checked before it ships, copy it into `assets/maps/` and run the tests.
 
 ## The map's picture
 
@@ -95,7 +95,7 @@ A mesh named **`terrain`** is the ground, for a map out of doors. It can be made
 - Between two corners the ground is a straight slope. So a bank that isn't on the grid's lines comes out as a slope, and one meant to be too steep to climb can end up walkable. Put the top and the bottom of a bank on the grid's lines (they start at the mesh's corner: every 2 m from there), or make it a solid. **Check map** says where a bank steep in Blender comes out walkable in the game, and where the game's ground is far off the mesh. Ground steeper than about 45° can't be walked up.
 - For a real cliff, an overhang or a cave, use solids (or the library's `cliff`): the ground can't fold over itself.
 - An empty Cube named **`play`** marks the part of the map that's played in. The game puts walls nobody sees round it (only its size seen from above counts), and bots stay inside it. Without one, the whole ground is played in and the walls stand at its edge. Let the ground run on past the play area, with trees on it, so the map doesn't end at a wall.
-- On a map with ground, a marker within a few metres above the ground (or a metre under it) is put on what's under it: the ground, a floor, a roof. So spawns, flags, pads and armor don't need to be placed to the centimetre.
+- On a map with ground, a marker within a few metres above the ground (or a metre under it) is put on what's under it: the ground, a floor, a roof. So spawns, flags, pads, armor and the poles of ziplines don't need to be placed to the centimetre.
 
 ### Roads
 
@@ -159,6 +159,7 @@ These make it a map for more:
 | `hill` | The middle of the zone to hold in **King of the hill**. |
 | `pad` | A jump pad that throws you straight up, **up** metres (custom property; 4 unless you say), keeping the speed you ran onto it with. |
 | `pad 1` and `pad 1 to` | A jump pad that throws you to where `pad 1 to` is, peaking **over** metres (3 unless you say) above the higher of the two. Number each pair. A Cube empty's size is the pad's (1 m either way from its middle otherwise). |
+| `zipline 1` and `zipline 1 to` | A zipline: a cable to ride between two poles, one standing at each of the two. Each pole is **height** metres tall (custom property; 4 unless you say), and the cable runs from the top of one to the top of the other. A height of 0 is no pole: the cable is fixed right where the empty is, to a wall or a roof's edge. Number each pair. Players take hold of it with the use key (E) from within 3.5 m, ride it either way at 16 m/s hanging 2 m under it, and are let go 1.5 m short of each pole. The cable is 6 m long at least and climbs no steeper than 60°; nothing may stand in the way of somebody hanging under it, and a pole wants something past it to come down on. At most 32. |
 | `armor` | Where armor lies to pick up. At most 32. |
 | `play` | The part that's played in (see The ground). |
 
@@ -168,7 +169,7 @@ A map with at least two flags, spawns round each, and both bases is played in **
 
 **Made for** in the sidebar says which mode a map is for. **Automatic** is the rule above. A map made for a mode (**Sniper**, **Conquest** or **King of the hill**) is offered in that mode only, and **Check map** says what it still needs.
 
-[`example_conquest_map.py`](example_conquest_map.py) builds a small conquest map that has all of the above, [`example_conquest.blend`](example_conquest.blend), exported as [`example conquest.json`](example%20conquest.json): rolling ground with a knoll in the middle, a road and a track, a farm, a ruin and a depot made of the library's models, three flags, two bases, a hill, pads and armor. Copy the `.json` into your `maps` folder to play it.
+[`example_conquest_map.py`](example_conquest_map.py) builds a small conquest map that has all of the above, [`example_conquest.blend`](example_conquest.blend), exported as [`example conquest.json`](example%20conquest.json): rolling ground with a knoll in the middle, a road and a track, a farm, a ruin and a depot made of the library's models, three flags, two bases, a hill, pads, two ziplines and armor. Copy the `.json` into your `maps` folder to play it.
 
 **Sniper**: one player is the sniper on a platform, and everybody else runs for it on foot, unarmed, from cover to cover. A map for it needs:
 

@@ -1044,8 +1044,8 @@ impl Server {
             let moved = player.pos - player.step_from;
             let (run, climb) = (moved.with_y(0.0).length() / player.step_clock, moved.y.abs() / player.step_clock);
             (player.step_from, player.step_clock) = (player.pos, 0.0);
-            // Too fast is a respawn or a jump pad, not running.
-            let running = (STEP_MIN_SPEED..15.0).contains(&run) && climb < 1.5 && player.flags & FLAG_CROUCH == 0;
+            // Too fast is a respawn or a jump pad, not running; nor is riding a cable.
+            let running = (STEP_MIN_SPEED..15.0).contains(&run) && climb < 1.5 && player.flags & (FLAG_CROUCH | FLAG_ZIP) == 0;
             if !running {
                 player.stride = STRIDE * 0.5;
                 continue;

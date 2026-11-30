@@ -2,8 +2,8 @@
 and to show everything a map file can hold: rolling ground with a knoll in
 the middle, a paved road from one base to the other and a dirt track across
 it, a farm, a ruin and a depot dressed with the game's own models, three
-flags with the spawns round each, a base for each team, a hill, jump pads
-and armor.
+flags with the spawns round each, a base for each team, a hill, jump pads,
+ziplines and armor.
 
 It is the same turned half way round, so neither team has the better side.
 
@@ -45,6 +45,11 @@ BASE = 54.0
 KNOLL, KNOLL_FOOT = 3.0, 26.0
 # How much the ground rolls, in metres either way.
 ROLL = 1.6
+# The ziplines: one from each side flag up onto the knoll, the other its
+# twin half a turn round. Where its two poles stand (x, y each), and how
+# tall they are.
+ZIPLINE = ((-33.0, -13.0), (-7.0, -9.0))
+ZIP_POLES = 4.5
 
 rng = random.Random(7)
 
@@ -290,6 +295,13 @@ for number, (x, y, _) in enumerate(both(18.0, -BASE + 6.0), start=1):
     empty(f"pad {number} to", "SINGLE_ARROW", x * 0.72, y * 0.45, size=2.0).rotation_euler = (math.pi, 0, 0)
 for x, y, _ in both(-13.5, 5.0):
     empty("pad", "CUBE", x, y, scale=(1.0, 1.0, 0.1))["up"] = 5.0
+
+# A zipline from each side flag up onto the knoll: an arrow as tall as the
+# pole where each of its two poles stands.
+for number, ((ax, ay, _), (bx, by, _)) in enumerate(zip(both(*ZIPLINE[0]), both(*ZIPLINE[1])), start=1):
+    for name, x, y in ((f"zipline {number}", ax, ay), (f"zipline {number} to", bx, by)):
+        assert clear(x, y, 1.0), f"something stands where {name}'s pole goes, at {x}, {y}"
+        empty(name, "SINGLE_ARROW", x, y, size=ZIP_POLES)["height"] = ZIP_POLES
 
 # Armor: by the middle flag, and on each side's way to its near flag.
 for x, y in ((-2.5, 3.0), (2.5, -3.0), (-30.0, -30.0), (30.0, 30.0), (36.0, -22.0), (-36.0, 22.0)):

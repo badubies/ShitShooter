@@ -157,8 +157,10 @@ pub const FLAG_UNARMED: u8 = 16;
 /// Through a scope, zoomed in closer (see `weapons::SCOPE_CLOSE_ZOOM`), so a
 /// teammate watching through their eyes sees that too.
 pub const FLAG_SCOPE_CLOSE: u8 = 32;
+/// Hanging from a zipline's cable, riding it (`zipline.rs`).
+pub const FLAG_ZIP: u8 = 64;
 /// The bits a player's own game may set.
-pub const CLIENT_FLAGS: u8 = FLAG_CROUCH | FLAG_RELOAD | FLAG_AIM | FLAG_SCOPE_CLOSE;
+pub const CLIENT_FLAGS: u8 = FLAG_CROUCH | FLAG_RELOAD | FLAG_AIM | FLAG_SCOPE_CLOSE | FLAG_ZIP;
 
 pub type PlayerId = u64;
 
@@ -166,7 +168,7 @@ pub type PlayerId = u64;
 /// the wrong password (or a different game version) is simply never accepted.
 pub fn protocol_id(password: &str) -> u64 {
     let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in b"shitshooter-proto-27:".iter().chain(password.as_bytes()) {
+    for byte in b"shitshooter-proto-28:".iter().chain(password.as_bytes()) {
         hash ^= *byte as u64;
         hash = hash.wrapping_mul(0x100000001b3);
     }

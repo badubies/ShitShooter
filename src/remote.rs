@@ -91,6 +91,8 @@ pub struct RemotePlayer {
     /// Zoomed in closer through a scope, and 0 -> 1 eased towards it.
     scope_close: bool,
     scope_close_by: f32,
+    /// Hanging from a zipline's cable, riding it.
+    pub zip: bool,
     /// Nothing in hand this life: no gun is shown.
     unarmed: bool,
     health: i32,
@@ -224,6 +226,7 @@ fn apply_snapshots(
             remote.reloading = snap.flags & FLAG_RELOAD != 0;
             remote.aiming = snap.flags & FLAG_AIM != 0;
             remote.scope_close = snap.flags & FLAG_SCOPE_CLOSE != 0;
+            remote.zip = snap.alive && snap.flags & FLAG_ZIP != 0;
             remote.health = snap.health;
             remote.armor = snap.armor;
             remote.weapon = snap.weapon;
@@ -284,6 +287,7 @@ fn apply_snapshots(
                         unarmed: snap.flags & FLAG_UNARMED != 0,
                         aim: 0.0,
                         scope_close: snap.flags & FLAG_SCOPE_CLOSE != 0,
+                        zip: snap.alive && snap.flags & FLAG_ZIP != 0,
                         scope_close_by: 0.0,
                         health: snap.health,
                         armor: snap.armor,

@@ -51,6 +51,7 @@ How a map is read (see blender/README.md for more):
     flag A, spawn A          a flag and where its holders come in
     spawn blue, spawn red    the two teams' bases
     hill, armor, pad         the hill to hold, armor, jump pads
+    zipline 1, zipline 1 to  the two poles of a cable to ride ("height")
     play                     a box round the part that is played in
 - A map can be made for one mode instead (sidebar > Made for). Sniper wants:
     spawn          where the runners start, far from the platform
@@ -63,7 +64,7 @@ How a map is read (see blender/README.md for more):
 bl_info = {
     "name": "ShitShooter map tools",
     "author": "ShitShooter",
-    "version": (1, 7, 0),
+    "version": (1, 8, 0),
     "blender": (4, 2, 0),
     "location": "File > Export > ShitShooter map; 3D View > Sidebar > ShitShooter",
     "description": "Build maps for ShitShooter and export them for the game",
@@ -86,9 +87,16 @@ from mathutils.bvhtree import BVHTree
 
 # The format of a file that holds any of what format 2 added (ground, roads,
 # models, flags and bases, a hill, pads, armor, a play area). One with none
-# of it is written as format 1, which games from before read too.
+# of it is written as format 1, which games from before read too. (Ziplines
+# came later and changed neither: a game from before them reads the file
+# and leaves them out.)
 FORMAT = 2
 NEW_IN_2 = ("terrain", "roads", "props", "flags", "bases", "hill", "pads", "armor", "play")
+# Ziplines, as the game has them (src/zipline.rs): how tall a pole is unless
+# it says, the shortest cable, and the steepest (degrees).
+ZIP_POLE = 4.0
+ZIP_SHORTEST = 6.0
+ZIP_STEEPEST = 60.0
 TEXTURES = (
     "panels", "slab", "concrete", "paint", "plaster", "brick", "cinder", "stone",
     "rock", "wood", "boards", "metal", "corrugated", "rust", "asphalt", "ground",
@@ -913,7 +921,8 @@ def read_map(context):
     context.view_layer.update()
     problems, fatal = [], []
     found = {"spawns": [], "posts": [], "checkpoints": {}, "respawns": {}, "kills": [], "mist": [], "steam": [],
-             "flags": {}, "flag spawns": {}, "bases": ([], []), "pads": {}, "pad targets": {}, "armor": []}
+             "flags": {}, "flag spawns": {}, "bases": ([], []), "pads": {}, "pad targets": {}, "armor": [],
+             "zips": {}, "zip targets": {}}
     start = finish = finish_spawn = hill = play = None
     mode = made_for(context)
     for obj in context.scene.objects:
@@ -923,6 +932,7 @@ def read_map(context):
         number = re.match(r"(checkpoint|respawn) ?(\d+)$", name)
         flag = re.match(r"(flag|spawn) ([a-h])$", name)
         pad = re.match(r"pad ?(\d*)( to)?$", name)
+        zip_ = re.match(r"zip(?:line)? ?(\d*)( to)?$", name)
         if name == "finish spawn":
             finish_spawn = marker(obj, problems)
         elif flag and flag.group(1) == "flag":
@@ -949,6 +959,11 @@ def read_map(context):
             if pad.group(1) in found["pads"] and pad.group(1):
                 fatal.append(f"two pads numbered {pad.group(1)}: number each pad that throws you somewhere, and its \"pad {pad.group(1)} to\"")
             found["pads"].setdefault(pad.group(1), []).append(obj)
+        elif zip_:
+            ends = found["zip targets" if zip_.group(2) else "zips"]
+            if zip_.group(1) in ends:
+                fatal.append(f"two ziplines numbered {zip_.group(1) or 'nothing'}: number each cable's two poles alike, \"zipline 1\" and \"zipline 1 to\"")
+            ends[zip_.group(1)] = obj
         elif name == "play":
             box = gate(obj, problems)
             if abs(box["facing"][0]) > 0.02 and abs(box["facing"][1]) > 0.02:
@@ -1051,6 +1066,32 @@ def read_map(context):
             pads.append(pad)
     for number in sorted(set(found["pad targets"]) - set(found["pads"])):
         problems.append(f"\"pad {number} to\" with no \"pad {number}\" to throw anybody there: left out")
+    # Ziplines: a cable from the top of the pole at "zipline N" to the top
+    # of the one at "zipline N to".
+    ziplines = []
+    for number in sorted(found["zips"]):
+        a, b = found["zips"][number], found["zip targets"].get(number)
+        if b is None:
+            problems.append(f"{a.name} with no \"{base_name(a)} to\" for the other end of its cable: left out")
+            continue
+        heights = [max(0.0, float(o.get("height", ZIP_POLE))) for o in (a, b)]
+        tops = [o.matrix_world.translation + Vector((0, 0, h)) for o, h in zip((a, b), heights)]
+        cable = tops[1] - tops[0]
+        if cable.length < ZIP_SHORTEST:
+            fatal.append(f"{a.name}: its cable is {cable.length:.1f} m long; a zipline is {ZIP_SHORTEST:g} m at least")
+            continue
+        steep = math.degrees(math.asin(min(1.0, abs(cable.z) / cable.length)))
+        if steep > ZIP_STEEPEST:
+            fatal.append(f"{a.name}: its cable climbs {steep:.0f} degrees; a zipline is no steeper than {ZIP_STEEPEST:g} (move the poles apart, or change their \"height\")")
+            continue
+        line = {"ends": [game_point(a.matrix_world.translation), game_point(b.matrix_world.translation)]}
+        if any(abs(h - ZIP_POLE) > 1e-3 for h in heights):
+            line["poles"] = [round(h, 2) for h in heights]
+        ziplines.append(line)
+    for number in sorted(set(found["zip targets"]) - set(found["zips"])):
+        problems.append(f"{found['zip targets'][number].name} with no \"zipline {number}\" for the other end of its cable: left out")
+    if len(ziplines) > 32:
+        fatal.append(f"{len(ziplines)} ziplines: the game has 32 at most")
     armor = [at for _, at in sorted(found["armor"], key=lambda item: item[0])]
     if len(armor) > 32:
         fatal.append(f"{len(armor)} armor spots: the game has 32 at most")
@@ -1104,7 +1145,7 @@ def read_map(context):
         data["sky"] = sky
     if ground:
         data["terrain"] = ground
-    for key, value in (("roads", roads), ("props", props), ("pads", pads), ("armor", armor), ("play", play), ("hill", hill)):
+    for key, value in (("roads", roads), ("props", props), ("pads", pads), ("ziplines", ziplines), ("armor", armor), ("play", play), ("hill", hill)):
         if value:
             data[key] = value
     if flags:
@@ -1156,7 +1197,7 @@ def summary(data):
     if "terrain" in data:
         side = (data["terrain"]["size"] - 1) * data["terrain"]["cell"]
         parts.append(f"ground {side:g} m square")
-    for key, one in (("props", "model"), ("roads", "road"), ("flags", "flag"), ("pads", "pad"), ("armor", "armor"), ("checkpoints", "checkpoint")):
+    for key, one in (("props", "model"), ("roads", "road"), ("flags", "flag"), ("pads", "pad"), ("ziplines", "zipline"), ("armor", "armor"), ("checkpoints", "checkpoint")):
         if data.get(key):
             parts.append(f"{len(data[key])} {one}{'' if len(data[key]) == 1 or one == 'armor' else 's'}")
     return ", ".join(parts)
@@ -1295,6 +1336,13 @@ class SHITSHOOTER_OT_add_marker(bpy.types.Operator):
             obj.scale = (1, 1, 0.1)
             obj["over"] = 3.0
             obj.id_properties_ui("over").update(min=0.5, max=60.0, description="How far above the higher of the pad and where it throws you the throw peaks, in metres")
+        elif self.what == "zipline":
+            n = next_number(context, "zipline")
+            # An arrow as tall as the pole, at each end of the cable.
+            for name, where in ((f"zipline {n} to", at + Vector((0, 40, 0))), (f"zipline {n}", at)):
+                obj = new_empty(context, name, "SINGLE_ARROW", ZIP_POLE, where)
+                obj["height"] = ZIP_POLE
+                obj.id_properties_ui("height").update(min=0.0, max=40.0, description="How tall this pole is, in metres: the cable runs from its top. 0: no pole, the cable is fixed right here (to a wall, a roof's edge)")
         elif self.what == "play":
             obj = new_empty(context, "play", "CUBE", 1.0, at)
             obj.scale = (100, 100, 20)
@@ -1521,7 +1569,7 @@ class SHITSHOOTER_PT_panel(bpy.types.Panel):
         mode = made_for(context)
         markers = [("spawn", "Spawn"), ("start", "Start"), ("checkpoint", "Checkpoint"), ("finish", "Finish"), ("kill", "Kill zone")]
         fights = [("flag", "Flag and its spawns"), ("spawn blue", "Blue base spawn"), ("spawn red", "Red base spawn"), ("hill", "Hill"),
-                  ("pad", "Jump pad (up)"), ("pad to", "Jump pad (to a place)"), ("armor", "Armor"), ("play", "Play area")]
+                  ("pad", "Jump pad (up)"), ("pad to", "Jump pad (to a place)"), ("zipline", "Zipline"), ("armor", "Armor"), ("play", "Play area")]
         if mode == "SNIPER":
             markers = [("spawn", "Spawn"), ("sniper spawn", "Sniper spawn"), ("finish", "Finish")]
         elif mode in ("CONQUEST", "HILL"):

@@ -32,6 +32,7 @@ mod surf;
 mod terrain;
 mod valley;
 mod weapons;
+mod zipline;
 
 // The game itself.
 #[cfg(feature = "client")]

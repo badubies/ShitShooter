@@ -66,7 +66,7 @@ impl Plugin for AudioPlugin {
             .add_systems(
                 Update,
                 (
-                    (local_footsteps, remote_footsteps)
+                    (local_footsteps, remote_footsteps, zipline_sounds)
                         .after(PlayerSystems::Simulate)
                         .after(RemoteSystems)
                         .run_if(in_state(AppState::Playing)),
@@ -148,6 +148,10 @@ pub enum Sound {
     Ping,
     /// A soft click: the gun in hand is fully choked.
     Choke,
+    /// A zipline's handle clapped onto the cable.
+    ZipOn,
+    /// A stretch of its wheel running along the cable (see `ZIP_EVERY`).
+    Zip,
 }
 
 /// Ask for a sound to be played. `at: None` is our own sound (not spatial);
@@ -203,6 +207,8 @@ struct Sounds {
     mag_drops: [Vec<Handle<Clip>>; Surface::COUNT],
     shell_in: Handle<Clip>,
     pump: Handle<Clip>,
+    zip_on: Handle<Clip>,
+    zip: Handle<Clip>,
     /// Seconds since our ears started ringing: the world sounds muffled
     /// and far away for a while after.
     deafened: f32,
@@ -259,6 +265,8 @@ fn setup(mut commands: Commands, mut clips: ResMut<Assets<Clip>>) {
         mag_drops: Surface::ALL.map(|surface| (0..MAG_DROP_TAKES).map(|take| add(synth_mag_drop(surface, take))).collect()),
         shell_in: add(synth_shell_in()),
         pump: add(synth_pump()),
+        zip_on: add(synth_zip_on()),
+        zip: add(synth_zip()),
         deafened: f32::INFINITY,
         rng: 0x2545_f491,
     });
@@ -351,6 +359,9 @@ fn play_cues(
             Sound::Go => (sounds.beep.clone(), 0.7, 2.0),
             Sound::Ping => (sounds.blip.clone(), 0.5, 1.0),
             Sound::Choke => (sounds.click.clone(), 0.3, 1.0),
+            Sound::ZipOn => (sounds.zip_on.clone(), if own { 0.4 } else { 0.8 }, 0.96 + random * 0.08),
+            // Hardly varied: each stretch runs on into the next.
+            Sound::Zip => (sounds.zip.clone(), if own { 0.2 } else { 0.6 }, 0.99 + random * 0.02),
             Sound::MagOut(weapon_id) => (by_weapon(&sounds.mag_out, weapon_id), 0.55, 0.97 + random * 0.06),
             // Hardly varied: it should seat as the magazine is seen to.
             Sound::MagIn(weapon_id) => (by_weapon(&sounds.mag_in, weapon_id), 0.6, 0.98 + random * 0.04),
@@ -730,8 +741,8 @@ fn remote_footsteps(
         });
         let moved = pos - state.last_pos;
         state.last_pos = pos;
-        // Dead, or teleported by a respawn.
-        if !remote.alive || moved.length() > 3.0 {
+        // Dead, teleported by a respawn, or hanging from a cable.
+        if !remote.alive || moved.length() > 3.0 || remote.zip {
             state.stride = 0.0;
             state.airborne_for = 0.0;
             continue;
@@ -781,7 +792,92 @@ fn remote_footsteps(
     }
 }
 
+/// A rider's wheel is heard in stretches started this many seconds apart,
+/// each fading in as the one before fades out (see `synth_zip`).
+const ZIP_EVERY: f32 = 0.3;
+
+/// Ziplines: the clap of taking hold of a cable, ours and other players',
+/// and the wheel running along it for as long as they ride.
+fn zipline_sounds(
+    player: Res<LocalPlayer>,
+    time: Res<Time>,
+    remotes: Query<(&RemotePlayer, &Transform)>,
+    mut cues: MessageWriter<SoundCue>,
+    mut heard_grabs: Local<u32>,
+    mut mine: Local<f32>,
+    // Each rider's seconds until the next stretch of the wheel.
+    mut theirs: Local<HashMap<PlayerId, f32>>,
+) {
+    let dt = time.delta_secs();
+    if player.zip_grabs != *heard_grabs {
+        *heard_grabs = player.zip_grabs;
+        if player.riding() {
+            cues.write(SoundCue { sound: Sound::ZipOn, at: None });
+            *mine = 0.05;
+        }
+    }
+    if player.alive && player.riding() {
+        *mine -= dt;
+        if *mine <= 0.0 {
+            *mine += ZIP_EVERY;
+            cues.write(SoundCue { sound: Sound::Zip, at: None });
+        }
+    }
+    theirs.retain(|id, _| remotes.iter().any(|(remote, _)| remote.id == *id && remote.zip));
+    for (remote, transform) in remotes.iter().filter(|(remote, _)| remote.zip) {
+        // The cable is over their head.
+        let at = Some(transform.translation + Vec3::Y * crate::zipline::HANG);
+        let next = theirs.entry(remote.id).or_insert_with(|| {
+            cues.write(SoundCue { sound: Sound::ZipOn, at });
+            0.05 + dt
+        });
+        *next -= dt;
+        if *next <= 0.0 {
+            *next += ZIP_EVERY;
+            cues.write(SoundCue { sound: Sound::Zip, at });
+        }
+    }
+}
+
 // ---------------------------------------------------------------- synthesis
+
+/// A zipline's handle clapped onto the cable: the clamp snaps shut, the
+/// cable rings with it, and the wheel bites.
+fn synth_zip_on() -> Vec<f32> {
+    let mut rng = 0x21_9001;
+    let mut bite = Biquad::new(Pass::Band, 1900.0, 2.0);
+    let mut sound = samples(0.3, |t| {
+        let noise = next_random(&mut rng) * 2.0 - 1.0;
+        let clamp = knock(t, 0.0, 70.0, 1350.0, noise) + knock(t, 0.028, 110.0, 2300.0, noise) * 0.6;
+        let cable = ring(t, 0.004, &[(310.0, 14.0), (742.0, 20.0), (1187.0, 30.0)]) * 0.9;
+        clamp + cable + bite.run(noise) * sliding(t, 0.03, 0.3) * 0.5
+    });
+    finish(&mut sound, 0.8);
+    sound
+}
+
+/// A stretch of a zipline's wheel running along the cable: a steady whirr
+/// with the cable singing under it. It fades in and out over `ZIP_EVERY`
+/// each, so stretches started that far apart run on as one sound.
+fn synth_zip() -> Vec<f32> {
+    let mut rng = 0x21_9002;
+    let mut whirr = Biquad::new(Pass::Band, 1500.0, 1.2);
+    let mut hiss = Biquad::new(Pass::Band, 4200.0, 0.8);
+    let mut rough = 0.5;
+    let length = ZIP_EVERY * 2.0;
+    let mut sound = samples(length, |t| {
+        let noise = next_random(&mut rng) * 2.0 - 1.0;
+        // The wheel's bearing: a buzz that wanders a little.
+        let wander = 1.0 + 0.012 * (TAU * 5.3 * t).sin();
+        let buzz = (TAU * 236.0 * wander * t).sin() * 0.5 + (TAU * 472.0 * wander * t).sin() * 0.3 + (TAU * 949.0 * wander * t).sin() * 0.15;
+        let run = whirr.run(rubbing(noise, &mut rough, &mut rng)) * 1.4 + hiss.run(noise) * 0.35;
+        // Two of these half a length apart add up to a steady level.
+        let level = (t / length * std::f32::consts::PI).sin().powi(2);
+        (buzz * 0.5 + run) * level
+    });
+    finish(&mut sound, 0.7);
+    sound
+}
 
 /// A short, bright blip: easy to hear through gunfire.
 fn synth_tick() -> Vec<f32> {

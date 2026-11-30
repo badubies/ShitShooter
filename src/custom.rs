@@ -30,7 +30,8 @@
 //! roads over it (`roads`), models from the library the built-in maps are
 //! dressed with (`props`, by name), flags with the spawns round each
 //! (`flags`) and a base for each team (`bases`), a hill to hold (`hill`),
-//! jump pads (`pads`) and armor to pick up (`armor`). A map with flags and
+//! jump pads (`pads`), ziplines (`ziplines`: where the pole at each end of
+//! the cable stands, and how tall each is) and armor to pick up (`armor`). A map with flags and
 //! bases is played in conquest, one with a hill in king of the hill. `play`
 //! is the part of it that is played in, walled in so nobody leaves it; a map
 //! with ground and no `play` is walled in at the ground's edge.
@@ -50,6 +51,7 @@ use crate::{
     props::{FLAGPOLE, PROPS},
     ramp::Ramp,
     terrain::Terrain,
+    zipline::Zipline,
 };
 
 /// The file format this game writes and reads (the exporter writes it as
@@ -97,6 +99,9 @@ struct File {
     hill: Option<[f32; 3]>,
     #[serde(default)]
     pads: Vec<Pad>,
+    /// Cables to ride, between two poles each.
+    #[serde(default)]
+    ziplines: Vec<Cable>,
     /// Where armor lies.
     #[serde(default)]
     armor: Vec<[f32; 3]>,
@@ -407,6 +412,23 @@ fn pad_up() -> f32 {
     4.0
 }
 
+/// A zipline: where the pole at each end of its cable stands, and how tall
+/// each pole is (`zipline::POLE` unless it says). A pole of no height is
+/// none: the cable is fixed there, to a wall or a roof's edge.
+#[derive(Deserialize)]
+struct Cable {
+    ends: [[f32; 3]; 2],
+    #[serde(default = "poles")]
+    poles: [f32; 2],
+}
+
+fn poles() -> [f32; 2] {
+    [crate::zipline::POLE; 2]
+}
+
+/// No more ziplines than this on a map.
+const MOST_ZIPLINES: usize = 32;
+
 /// What pulls somebody thrown by a pad back down (`movement`'s gravity).
 const GRAVITY: f32 = 22.0;
 
@@ -654,6 +676,24 @@ fn parse(bytes: &[u8]) -> Result<File, String> {
     if file.armor.len() > MOST_ARMOR {
         return Err(format!("it has {} armor spots ({MOST_ARMOR} at most)", file.armor.len()));
     }
+    if file.ziplines.len() > MOST_ZIPLINES {
+        return Err(format!("it has {} ziplines ({MOST_ZIPLINES} at most)", file.ziplines.len()));
+    }
+    for (index, cable) in file.ziplines.iter().enumerate() {
+        let [a, b] = cable.ends.map(Vec3::from);
+        let line = Zipline { ends: [a + Vec3::Y * cable.poles[0], b + Vec3::Y * cable.poles[1]], poles: cable.poles };
+        if !line.sound() {
+            return Err(format!(
+                "zipline {index} is not one: its cable is {:.1} m long ({} at least) and climbs {:.0} degrees ({:.0} at most), on poles {} and {} m tall",
+                line.length(),
+                crate::zipline::SHORTEST,
+                line.dir().y.abs().asin().to_degrees(),
+                crate::zipline::STEEPEST.asin().to_degrees(),
+                cable.poles[0],
+                cable.poles[1],
+            ));
+        }
+    }
     if let Some([a, b]) = file.play
         && !(a.iter().chain(&b).all(|x| x.is_finite()) && (a[0] - b[0]).abs() > 4.0 && (a[1] - b[1]).abs() > 4.0)
     {
@@ -819,6 +859,18 @@ fn build(id: u8, file: &File) -> Map {
         map.hill = settle(&map, hill.into());
     }
     map.pads = file.pads.iter().map(|pad| pad.jump_pad(settle(&map, pad.at.into()))).collect();
+    // A pole stands on what is under it; a cable with none is fixed where it says.
+    map.ziplines = file
+        .ziplines
+        .iter()
+        .map(|cable| {
+            let end = |i: usize| {
+                let at = Vec3::from(cable.ends[i]);
+                if cable.poles[i] > 0.0 { settle(&map, at) + Vec3::Y * cable.poles[i] } else { at }
+            };
+            Zipline { ends: [end(0), end(1)], poles: cable.poles }
+        })
+        .collect();
     map.armor_spots = file.armor.iter().take(MOST_ARMOR).map(|spot| settle(&map, Vec3::from(*spot))).collect();
     if let (None, Some(finish)) = (file.start, file.finish) {
         map.zones.push((FINISH_ZONE.to_string(), finish.zone()));
@@ -1366,6 +1418,10 @@ mod tests {
                 problems.push(format!("a spawn in something, or in the air, at {}", spawn.pos));
             }
         }
+        // Every cable can be ridden from end to end, and lets go over something.
+        for index in 0..map.ziplines.len() {
+            problems.extend(crate::zipline::problems(map, index));
+        }
         let solids = map.ramps.len() + map.blocks.len();
         if solids > MOST_SOLIDS {
             problems.push(format!("{solids} solids ({MOST_SOLIDS} at most)"));
@@ -1493,6 +1549,7 @@ mod tests {
                 "bases": [[{{"at": [0, 0, 16], "facing": [0, -1]}}], [{{"at": [0, 0, -16], "facing": [0, 1]}}]],
                 "hill": [0, 0, 0],
                 "pads": [{{"at": [-6, -0.6, 14], "to": [6, 0.6, 14], "over": 2}}, {{"at": [14, 1.4, 14], "up": 5, "half": 1.5}}],
+                "ziplines": [{{"ends": [[-14, 0, -8], [14, 2, -8]], "poles": [4, 5]}}, {{"ends": [[-10, 5, 8], [10, 6, 8]], "poles": [0, 0]}}],
                 "armor": [[0, 0, 5]],
                 "play": [[-18, -18], [18, 18]]
             }}"#,
@@ -1549,6 +1606,18 @@ mod tests {
         }
         assert!((at - Vec3::new(6.0, 0.6, 14.0)).length() < 0.1 && (top - 2.6).abs() < 0.05, "thrown to {at}, {top} high");
         assert!((plain.launch.y * plain.launch.y / (2.0 * GRAVITY) - 5.0).abs() < 1e-3);
+        // A cable from the top of one pole to the top of the other, each
+        // standing on the ground whatever height the file gave it; one with
+        // no poles is fixed where the file says. Both can be ridden.
+        let on_poles = map.ziplines[0];
+        assert!(on_poles.ends[0].distance(Vec3::new(-14.0, 2.6, -8.0)) < 1e-3 && on_poles.ends[1].distance(Vec3::new(14.0, 6.4, -8.0)) < 1e-3, "{on_poles:?}");
+        assert_eq!(on_poles.poles, [4.0, 5.0]);
+        assert_eq!(map.ziplines[1], Zipline { ends: [Vec3::new(-10.0, 5.0, 8.0), Vec3::new(10.0, 6.0, 8.0)], poles: [0.0, 0.0] });
+        for index in 0..2 {
+            assert_eq!(crate::zipline::problems(&map, index), Vec::<String>::new());
+        }
+        let short = country_file().replace("[14, 2, -8]", "[-11, 0, -8]");
+        assert!(parse(short.as_bytes()).is_err_and(|why| why.contains("zipline 0 is not one: its cable is 3.2 m long")));
         // Walled in where it says, and no further: bots keep inside it.
         assert!(!map.is_free(Vec3::new(19.0, 3.0, 0.0), PLAYER_HALF) && map.is_free(Vec3::new(17.0, 3.0, 0.0), PLAYER_HALF));
         assert_eq!(map.bounds, [Vec2::splat(-15.0), Vec2::splat(15.0)]);

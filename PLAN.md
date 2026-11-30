@@ -1,5 +1,67 @@
 # Plan
 
+## Round 13: ziplines
+
+Asked for on 2026-11-30: ziplines that work like Apex Legends' ones. A
+cable between two poles; you take hold of it and it carries you along,
+either way, as fast up as down, with your gun still in your hands.
+
+- [x] The riding (`src/zipline.rs`, and `ride_zipline` in `player.rs`).
+  - A new key, **Use** (E), takes hold of a cable within 3.5 m of the
+    eyes, if it is in sight and there is room to hang under it. "E -
+    zipline" shows under the crosshair while one is in reach.
+  - You go the way you look along it; looking across it, the way you are
+    moving, or else the longer way. You set off at 6 m/s or the speed you
+    brought, and come to 16 m/s at 30 m/s².
+  - You hang with your hands on the cable (the middle of you 1.25 m under
+    it), and swing in under it from where you took hold rather than
+    jumping there.
+  - Jump leaps off: the cable's speed with a jump on top. Crouch, or Use
+    again, drops you. 1.5 m short of the far pole you are let go by
+    yourself, with your speed. Something in the way takes you off too.
+  - Off a cable as off the ground: the air jump is back, and the dash
+    works as ever. 0.3 s before a cable can be taken hold of again.
+  - Shooting, aiming, reloading and grenades all work on it.
+  - Movement is each player's own, so the server only passes it on: a new
+    flag (`FLAG_ZIP`) says somebody is riding, for the sounds. The
+    protocol id went up (`shitshooter-proto-28`).
+- [x] Seen and heard: a glowing yellow cable, dark poles on foot plates;
+  a clap as a handle goes on, and a wheel whirring for as long as anybody
+  rides (`synth_zip_on`, `synth_zip`), from where they are. Riders make
+  no footsteps, for players or for bots' ears.
+- [x] In a map file (`ziplines`: where each of the two poles stands, and
+  how tall each is; 0 for a cable fixed to a wall), and in Blender: two
+  arrow empties, `zipline 1` and `zipline 1 to`, each with a `height`.
+  The Zipline button adds a pair; **Check map** refuses one too short
+  (under 6 m) or too steep (over 60°). The format number did not change.
+- [x] Checked: `zipline::problems`, which every shipped map and the
+  conquest example go through in `custom::tests::sound`: nothing in a
+  rider's way from end to end, and something to land on past each end.
+- [x] To try: the conquest example has two, one from each side flag up
+  onto the knoll (`ZIPLINE` in `blender/example_conquest_map.py`). The
+  self-test rides the first cable of any map that has one
+  (`zipline.png`, `zipline_ride.png`).
+
+Not done:
+
+- No built-in map has one, and neither do Sniper Street, Slogan or
+  Cascade: where they go on a map is the user's to say. A built-in map
+  gets one with `map.ziplines.push(Zipline { ends, poles })`.
+- Bots do not ride them. They walk as before (`nav.rs` knows nothing of
+  cables), so a zipline must never be the only way to somewhere a mode
+  sends them: the map checks still want a way on foot.
+- The poles stop nothing: no player, no bullet. (Bots get stuck on thin
+  poles: see the flagpole in round 12.)
+- A rider looks as anybody does, a capsule sliding under the cable: no
+  arm up to it, and nothing shown on the gun in first person.
+- Not on the minimap.
+
+For the user to tune by playing (all at the top of `src/zipline.rs`): the
+speed (`SPEED`) and how quickly it comes (`ACCEL`), how far the cable can
+be reached from (`REACH`), how far short of a pole you are let go (`END`),
+whether leaving at the end should keep all its speed, how much a leap adds,
+and the sounds' levels (`Sound::ZipOn`, `Sound::Zip` in `audio.rs`).
+
 ## Round 12: one way to make maps
 
 Asked for on 2026-11-30, after Sniper Street had shipped with the picture

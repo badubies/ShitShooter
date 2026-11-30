@@ -28,6 +28,7 @@ use crate::{
         Cycle, IRON_SIGHTS, KESTREL, KNIFE, MAUL, SCOPE_CLOSE_ZOOM, SightId, Weapon, WeaponId, sight, sight_on, weapon,
     },
     world::{GameMap, MainCamera, ViewModel, ViewModelPart},
+    zipline::{self, Ride},
 };
 
 // The movement tuning is in `movement.rs`: each life moves by the preset its
@@ -301,9 +302,18 @@ pub struct LocalPlayer {
     /// Feet before the last movement step, and the feet drawn this frame.
     last_feet: Vec3,
     view_feet: Vec3,
-    /// Jump or dash pressed since the last movement step.
+    /// Jump, dash or use pressed since the last movement step.
     jump_queued: bool,
     dash_queued: bool,
+    use_queued: bool,
+    /// The cable we are riding, if any (`zipline.rs`).
+    pub zip: Option<Ride>,
+    /// A cable is in reach: the use key takes hold of it.
+    pub zip_near: bool,
+    /// Counts up each time we take hold of one (it is heard).
+    pub zip_grabs: u32,
+    /// Seconds until a cable can be taken hold of again after letting go.
+    zip_cooldown: f32,
     /// Seconds a jump pressed in the air waits for the ground (`MoveTuning::bhop_early`).
     jump_buffer: f32,
     /// Seconds left of the landing's grace from friction (`MoveTuning::bhop_late`).
@@ -433,6 +443,11 @@ impl Default for LocalPlayer {
             view_feet: Vec3::new(0.0, 10.0, 0.0) - PLAYER_HALF.y * Vec3::Y,
             jump_queued: false,
             dash_queued: false,
+            use_queued: false,
+            zip: None,
+            zip_near: false,
+            zip_grabs: 0,
+            zip_cooldown: 0.0,
             jump_buffer: 0.0,
             bhop_grace: 0.0,
             frame_yaw: 0.0,
@@ -530,6 +545,7 @@ impl LocalPlayer {
     pub fn teleport(&mut self, pos: Vec3) {
         self.pos = pos;
         self.vel = Vec3::ZERO;
+        self.zip = None;
         self.last_feet = self.feet();
         self.view_feet = self.last_feet;
     }
@@ -622,6 +638,11 @@ impl LocalPlayer {
             None => stats.aim_spread,
         };
         stats.hip_spread + (aimed - stats.hip_spread) * self.aim
+    }
+
+    /// Hanging from a cable.
+    pub fn riding(&self) -> bool {
+        self.zip.is_some()
     }
 
     pub fn horizontal_speed(&self) -> f32 {
@@ -1018,6 +1039,7 @@ fn movement(
     // with no step nor used twice on a frame with several.
     p.jump_queued |= input.just_pressed(Action::Jump);
     p.dash_queued |= input.just_pressed(Action::Dash);
+    p.use_queued |= input.just_pressed(Action::Use);
 
     let axis = |plus: Action, minus: Action| input.pressed(plus) as u8 as f32 - input.pressed(minus) as u8 as f32;
     let held = Held {
@@ -1054,6 +1076,7 @@ fn advance(p: &mut LocalPlayer, frame: f32, held: &Held, map: &Map, air_accel: f
         step(p, held, wish, forward, map, air_accel, frozen);
         p.jump_queued = false;
         p.dash_queued = false;
+        p.use_queued = false;
         if let Some(course) = &map.course {
             follow_course(p, course, before, frozen);
         }
@@ -1083,13 +1106,38 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
             p.scope_close_by = 0.0;
         }
     }
+    if !p.alive {
+        p.zip = None;
+        p.zip_near = false;
+    }
     if !p.alive || frozen {
         return;
     }
 
+    // A cable in reach is taken hold of with the use key, and ridden the
+    // way we are looking (`zipline.rs`).
+    p.zip_cooldown = (p.zip_cooldown - dt).max(0.0);
+    let near = if p.zip.is_none() && p.zip_cooldown <= 0.0 { map.zipline_near(p.feet() + Vec3::Y * STAND_EYE) } else { None };
+    p.zip_near = near.is_some();
+    let took_hold = p.use_queued && near.is_some();
+    if let (true, Some((index, along))) = (took_hold, near) {
+        let look = Vec3::new(forward.x * p.pitch.cos(), p.pitch.sin(), forward.z * p.pitch.cos());
+        // Hanging by the hands: out of any crouch or slide.
+        if p.crouching {
+            p.crouching = false;
+            p.sliding = false;
+            p.pos.y += PLAYER_HALF.y - map::CROUCH_HALF.y;
+        }
+        p.zip = Some(Ride::start(index, &map.ziplines[index], along, p.pos, p.vel, look, held.crouch));
+        p.zip_near = false;
+        p.zip_grabs = p.zip_grabs.wrapping_add(1);
+    }
+
     // Crouching shrinks the box towards the feet; standing up needs headroom.
     let crouch_drop = PLAYER_HALF.y - map::CROUCH_HALF.y;
-    if held.crouch {
+    if p.zip.is_some() {
+        // Hanging from a cable, crouch lets go instead (`ride_zipline`).
+    } else if held.crouch {
         if !p.crouching {
             p.crouching = true;
             p.pos.y -= crouch_drop;
@@ -1116,6 +1164,10 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
         p.scope_close = !p.scope_close;
     }
     p.scope_close_by += (p.scope_close as u8 as f32 - p.scope_close_by) * (dt * 12.0).min(1.0);
+
+    if ride_zipline(p, held, map, took_hold) {
+        return;
+    }
 
     let top_speed = if p.crouching {
         t.crouch_speed
@@ -1237,6 +1289,48 @@ fn step(p: &mut LocalPlayer, held: &Held, wish: Vec3, forward: Vec3, map: &Map, 
         p.pos = Vec3::new(0.0, 8.0, 0.0);
         p.vel = Vec3::ZERO;
     }
+}
+
+/// A movement step on a cable, if we are riding one: true if this step was
+/// spent on it (or letting go of it). `took_hold`: the use key was pressed
+/// this step to take hold, so it does not also let go.
+fn ride_zipline(p: &mut LocalPlayer, held: &Held, map: &Map, took_hold: bool) -> bool {
+    let Some(mut ride) = p.zip else {
+        return false;
+    };
+    let Some(line) = map.ziplines.get(ride.line) else {
+        p.zip = None;
+        return false;
+    };
+    let keys = zipline::Keys {
+        jump: p.jump_queued,
+        drop: p.use_queued && !took_hold,
+        crouch: held.crouch,
+    };
+    let (pos, vel, step) = ride.step(line, map, keys, TICK);
+    p.pos = pos;
+    p.vel = vel;
+    p.grounded = false;
+    p.sliding = false;
+    // Off a cable as off the ground: the air jump is there again, and the
+    // fall counts from letting go.
+    p.air_jumps = p.moves.air_jumps;
+    p.air_time = 0.0;
+    p.jump_buffer = 0.0;
+    p.bhop_grace = 0.0;
+    match step {
+        zipline::Step::On => p.zip = Some(ride),
+        zipline::Step::Off | zipline::Step::Leapt => {
+            p.zip = None;
+            p.zip_cooldown = zipline::REGRAB;
+            if step == zipline::Step::Leapt {
+                // A jump on top of the cable's speed, and never less than half of one.
+                let jump = p.moves.jump_speed;
+                p.vel.y = (p.vel.y + jump).max(jump * 0.5);
+            }
+        }
+    }
+    true
 }
 
 /// The racing modes, after each movement step from `before`: the run's
@@ -1790,7 +1884,8 @@ fn send_state(player: Res<LocalPlayer>, mut connection: ResMut<Connection>) {
             flags: (player.crouching as u8 * FLAG_CROUCH)
                 | (player.reloading() as u8 * FLAG_RELOAD)
                 | ((player.aim > 0.5) as u8 * FLAG_AIM)
-                | (player.scope_close as u8 * FLAG_SCOPE_CLOSE),
+                | (player.scope_close as u8 * FLAG_SCOPE_CLOSE)
+                | (player.riding() as u8 * FLAG_ZIP),
             weapon: player.weapon_id(),
             sight: player.sight_id(),
             spawn_seq: player.spawn_seq,
@@ -1962,6 +2057,63 @@ mod tests {
         let full = JUMP_SPEED * JUMP_SPEED / (2.0 * GRAVITY);
         let hop = top - start;
         assert!((hop - full / 4.0).abs() < 0.05, "dash hopped {hop} m, a jump {full} m");
+    }
+
+    /// A zipline is ridden as the game plays it: the use key by a pole takes
+    /// hold, the cable carries us along it at its speed however the frames
+    /// fall, the view glides there rather than jumping, and a jump leaps off
+    /// with the speed and a second jump still to come.
+    #[test]
+    fn a_zipline_is_ridden_with_the_use_key_and_left_with_a_jump() {
+        use crate::zipline::{SPEED, Zipline};
+        let mut map = Map::empty(0);
+        map.blocks.push(Block { min: Vec3::new(-1000.0, -1.0, -1000.0), max: Vec3::new(1000.0, 0.0, 1000.0), color: [0.0; 3], visible: true });
+        // Along -z, the way a player with no turn looks, climbing 6 m in 60.
+        map.ziplines.push(Zipline { ends: [Vec3::new(0.0, 4.0, 2.0), Vec3::new(0.0, 10.0, -58.0)], poles: [4.0, 10.0] });
+        let map = map.finish();
+        for fps in [30.0, 144.0, 500.0] {
+            let mut p = standing(&map);
+            play(&mut p, &map, fps, 0.1, |_, _| Vec2::ZERO);
+            assert!(p.zip_near && !p.riding(), "{fps} fps: the cable is in reach from the pole's foot");
+            p.use_queued = true;
+            let mut furthest_jump: f32 = 0.0;
+            let mut eye = p.eye();
+            play(&mut p, &map, fps, 2.0, |p, _| {
+                furthest_jump = furthest_jump.max(p.eye().distance(eye));
+                eye = p.eye();
+                Vec2::ZERO
+            });
+            assert!(p.riding() && !p.grounded && p.zip_grabs == 1, "{fps} fps: on the cable");
+            assert!(furthest_jump < SPEED / fps + 0.25, "{fps} fps: the view jumped {furthest_jump} m in a frame");
+            // Two seconds, less the fraction of one it takes to come up to speed.
+            let along = p.zip.unwrap().along;
+            assert!((along - 2.0 * SPEED).abs() < 4.0, "{fps} fps: {along} m along after two seconds");
+            assert!((p.vel.length() - SPEED).abs() < 0.01 && p.vel.y > 0.0, "{fps} fps: riding at {}", p.vel);
+            p.jump_queued = true;
+            // Long enough to hold a movement step at any frame rate.
+            play(&mut p, &map, fps, (1.0 / fps).max(0.02), |_, _| Vec2::ZERO);
+            assert!(!p.riding() && p.air_jumps == STANDARD.air_jumps, "{fps} fps: leapt off, with the air jump to come");
+            assert!(p.horizontal_speed() > SPEED * 0.95 && p.vel.y > JUMP_SPEED, "{fps} fps: left at {}", p.vel);
+            // And comes down on the floor in the end.
+            play(&mut p, &map, fps, 4.0, |_, _| Vec2::ZERO);
+            assert!(p.grounded && p.feet().y.abs() < 0.01, "{fps} fps: came down at {}", p.pos);
+        }
+        // Left alone, the cable lets go at its far end; a death lets go at once.
+        let mut p = standing(&map);
+        play(&mut p, &map, 144.0, 0.1, |_, _| Vec2::ZERO);
+        p.use_queued = true;
+        play(&mut p, &map, 144.0, 1.0, |_, _| Vec2::ZERO);
+        assert!(p.riding());
+        play(&mut p, &map, 144.0, 6.0, |_, _| Vec2::ZERO);
+        assert!(!p.riding() && p.grounded && p.pos.z < -50.0, "let go at the far end, and went on to {}", p.pos);
+        let mut p = standing(&map);
+        play(&mut p, &map, 144.0, 0.1, |_, _| Vec2::ZERO);
+        p.use_queued = true;
+        play(&mut p, &map, 144.0, 1.0, |_, _| Vec2::ZERO);
+        assert!(p.riding());
+        p.alive = false;
+        play(&mut p, &map, 144.0, 0.05, |_, _| Vec2::ZERO);
+        assert!(!p.riding());
     }
 
     #[test]

@@ -102,6 +102,7 @@ pub enum Action {
     Jump,
     Crouch,
     Dash,
+    Use,
     Fire,
     Aim,
     Reload,
@@ -116,7 +117,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 18] = [
+    pub const ALL: [Action; 19] = [
         Action::Forward,
         Action::Back,
         Action::Left,
@@ -124,6 +125,7 @@ impl Action {
         Action::Jump,
         Action::Crouch,
         Action::Dash,
+        Action::Use,
         Action::Fire,
         Action::Aim,
         Action::Reload,
@@ -148,6 +150,7 @@ impl Action {
             Action::Jump => ("Jump", "jump", Key(KeyCode::Space)),
             Action::Crouch => ("Crouch / slide", "crouch", Key(KeyCode::ControlLeft)),
             Action::Dash => ("Dash", "dash", Key(KeyCode::ShiftLeft)),
+            Action::Use => ("Use (ziplines)", "use", Key(KeyCode::KeyE)),
             Action::Fire => ("Fire", "fire", Mouse(MouseButton::Left)),
             Action::Aim => ("Aim down sights", "aim", Mouse(MouseButton::Right)),
             Action::Reload => ("Reload", "reload", Key(KeyCode::KeyR)),
@@ -1611,7 +1614,7 @@ fn controls_page(page: &mut ChildSpawnerCommands) {
 const CONTROL_GROUPS: &[(&str, &[Action])] = &[
     (
         "Move",
-        &[Action::Forward, Action::Back, Action::Left, Action::Right, Action::Jump, Action::Crouch, Action::Dash],
+        &[Action::Forward, Action::Back, Action::Left, Action::Right, Action::Jump, Action::Crouch, Action::Dash, Action::Use],
     ),
     (
         "Fight",

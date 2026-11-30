@@ -11,6 +11,7 @@ use crate::{
     props::{FLAGPOLE, PROPS},
     ramp::{Ramp, WALKABLE},
     terrain::Terrain,
+    zipline::Zipline,
 };
 
 /// Half extents of the player's collision box when standing (0.8 x 1.8 x 0.8 m).
@@ -336,6 +337,8 @@ pub struct Map {
     /// pick where to run within it.
     pub bounds: [Vec2; 2],
     pub pads: Vec<JumpPad>,
+    /// Cables to ride (`zipline.rs`). Only to ride: they stop nothing.
+    pub ziplines: Vec<Zipline>,
     pub spawns: Vec<Spawn>,
     /// Centre of the zone to hold in king of the hill.
     pub hill: Vec3,
@@ -543,6 +546,7 @@ impl Map {
             terrain: None,
             bounds: [Vec2::splat(-A + 4.0), Vec2::splat(A - 4.0)],
             pads: Vec::new(),
+            ziplines: Vec::new(),
             spawns: Vec::new(),
             hill: Vec3::ZERO,
             armor_spots: Vec::new(),

@@ -35,6 +35,10 @@ impl Plugin for WorldPlugin {
     }
 }
 
+/// How thick a zipline's cable and its poles are drawn.
+const CABLE: f32 = 0.07;
+const POLE: f32 = 0.18;
+
 /// The map being shown and played. Replacing it rebuilds the scenery.
 #[derive(Resource)]
 pub struct GameMap(pub Map);
@@ -103,6 +107,8 @@ pub struct SharedAssets {
     /// The throwing knife's model, drawn for each one in flight.
     pub thrown_knife: Handle<WorldAsset>,
     pad: Handle<StandardMaterial>,
+    /// A zipline's cable, bright enough to pick out from across the map.
+    cable: Handle<StandardMaterial>,
     armor: Handle<StandardMaterial>,
     /// The faint mark under an armor pickup, there even while it is taken.
     armor_base: Handle<StandardMaterial>,
@@ -142,6 +148,8 @@ fn setup(
     let enemy_tracer = glowing(LinearRgba::rgb(12.0, 2.5, 1.5));
     let explosion = glowing(LinearRgba::rgb(30.0, 13.0, 3.0));
     let pad = glowing(LinearRgba::rgb(0.4, 5.0, 3.0));
+    // Not so bright that the glow washes its colour out from close by.
+    let cable = glowing(LinearRgba::rgb(2.2, 1.35, 0.12));
     let armor = glowing(LinearRgba::rgb(0.8, 2.6, 9.0));
     let armor_base = glowing(LinearRgba::rgb(0.05, 0.25, 0.9));
     let flash = glowing(LinearRgba::rgb(40.0, 40.0, 36.0));
@@ -256,6 +264,7 @@ fn setup(
         grenades: grenades.clone(),
         thrown_knife,
         pad,
+        cable,
         armor,
         armor_base,
         dark,
@@ -478,6 +487,44 @@ fn build_map(
                         .looking_to(arm, Vec3::Y)
                         .with_scale(Vec3::new(0.18, 0.02, ARM)),
                     NotShadowCaster,
+                ));
+            }
+        }
+    }
+
+    // Ziplines: the cable, and a pole under each end that has one, on a
+    // foot plate.
+    for line in &map.0.ziplines {
+        let (dir, length) = (line.dir(), line.length());
+        commands.spawn((
+            MapGeometry,
+            Mesh3d(assets.cube.clone()),
+            MeshMaterial3d(assets.cable.clone()),
+            Transform::from_translation((line.ends[0] + line.ends[1]) / 2.0)
+                .looking_to(dir, Vec3::Y)
+                .with_scale(Vec3::new(CABLE, CABLE, length)),
+            NotShadowCaster,
+        ));
+        for (end, pole) in line.ends.iter().zip(line.poles) {
+            // The fixing the cable ends in.
+            commands.spawn((
+                MapGeometry,
+                Mesh3d(assets.cube.clone()),
+                MeshMaterial3d(assets.dark.clone()),
+                Transform::from_translation(*end).looking_to(dir, Vec3::Y).with_scale(Vec3::new(0.22, 0.22, 0.4)),
+            ));
+            if pole > 0.0 {
+                commands.spawn((
+                    MapGeometry,
+                    Mesh3d(assets.cube.clone()),
+                    MeshMaterial3d(assets.dark.clone()),
+                    Transform::from_translation(*end - Vec3::Y * (pole / 2.0 - 0.1)).with_scale(Vec3::new(POLE, pole + 0.2, POLE)),
+                ));
+                commands.spawn((
+                    MapGeometry,
+                    Mesh3d(assets.cube.clone()),
+                    MeshMaterial3d(assets.dark.clone()),
+                    Transform::from_translation(*end - Vec3::Y * pole).with_scale(Vec3::new(POLE * 2.5, 0.12, POLE * 2.5)),
                 ));
             }
         }
