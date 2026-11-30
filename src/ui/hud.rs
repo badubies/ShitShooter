@@ -371,20 +371,47 @@ pub(super) fn spawn_hud(mut commands: Commands, mut images: ResMut<Assets<Image>
     commands.spawn((hud_layer(), Overlay::Smoke, BackgroundColor(Color::NONE)));
     commands.spawn((hud_layer(), Overlay::Blind, BackgroundColor(Color::NONE)));
 
-    // Crosshair: a white dot with a dark rim, so it shows against anything.
-    commands.spawn((
-        Crosshair,
-        hud_layer(),
-        children![(
+    // Crosshair: four white lines and a dot, each with a dark rim so it shows
+    // against anything. The lines sit at the edge of the gun's spread.
+    let rimmed = |left: f32, top: f32, width: f32, height: f32| {
+        (
             Node {
-                width: px(8),
-                height: px(8),
+                position_type: PositionType::Absolute,
+                left: px(left),
+                top: px(top),
+                width: px(width),
+                height: px(height),
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(4)),
                 ..default()
             },
             BackgroundColor(Color::WHITE),
             BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.7)),
+            Pickable::IGNORE,
+        )
+    };
+    let arms = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].map(|dir| {
+        let (width, height) = if dir.x != 0.0 {
+            (CROSSHAIR_ARM, CROSSHAIR_THICKNESS)
+        } else {
+            (CROSSHAIR_THICKNESS, CROSSHAIR_ARM)
+        };
+        (CrosshairArm(dir), rimmed(0.0, 0.0, width, height))
+    });
+    let dot = CROSSHAIR_THICKNESS;
+    commands.spawn((
+        Crosshair,
+        hud_layer(),
+        children![(
+            // No size: its children are placed about its top-left corner,
+            // which is the middle of the screen.
+            Node::default(),
+            children![
+                rimmed(-dot / 2.0, -dot / 2.0, dot, dot),
+                arms[0].clone(),
+                arms[1].clone(),
+                arms[2].clone(),
+                arms[3].clone(),
+            ],
         )],
     ));
 
@@ -1610,14 +1637,39 @@ pub(super) fn update_scope_view(
     }
 }
 
-/// The crosshair's dot, hidden while aiming through a sight that has its own.
+/// The crosshair, hidden while aiming through a sight that has its own.
 #[derive(Component)]
 pub(super) struct Crosshair;
+
+/// One of the crosshair's four lines, pointing away from the middle along `.0`.
+#[derive(Component, Clone)]
+pub(super) struct CrosshairArm(Vec2);
+
+/// Pixels along one of the crosshair's lines, and across it and its dot
+/// (rim included).
+const CROSSHAIR_ARM: f32 = 9.0;
+const CROSSHAIR_THICKNESS: f32 = 4.0;
+/// The least room between the middle and a line, for guns that hardly spread.
+const CROSSHAIR_MIN_GAP: f32 = 5.0;
+
+/// Pixels from the middle of the screen to where a cone `angle` radians from
+/// the view's middle lands.
+fn screen_radius(angle: f32, window: &Window, projection: &Projection, ui_scale: &UiScale) -> f32 {
+    let fov = match projection {
+        Projection::Perspective(perspective) => perspective.fov,
+        _ => 1.0,
+    };
+    angle.tan() / (fov / 2.0).tan() * ui_size(window, ui_scale).y / 2.0
+}
 
 pub(super) fn update_crosshair(
     player: Res<LocalPlayer>,
     fitted: Res<FittedModels>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    projection: Single<&Projection, With<MainCamera>>,
+    ui_scale: Res<UiScale>,
     mut crosshair: Single<&mut Visibility, With<Crosshair>>,
+    mut arms: Query<(&CrosshairArm, &mut Node)>,
 ) {
     // Aimed down a sight, or iron sights that line up, the crosshair would only get in the way.
     let sight = fitted
@@ -1628,6 +1680,24 @@ pub(super) fn update_crosshair(
     } else {
         Visibility::Inherited
     });
+    let gap = screen_radius(player.spread(), &window, &projection, &ui_scale)
+        .round()
+        .max(CROSSHAIR_MIN_GAP);
+    for (arm, mut node) in &mut arms {
+        let dir = arm.0;
+        // The near end `gap` from the middle, centred across the line.
+        let (left, top) = if dir.x != 0.0 {
+            let left = if dir.x > 0.0 { gap } else { -gap - CROSSHAIR_ARM };
+            (left, -CROSSHAIR_THICKNESS / 2.0)
+        } else {
+            let top = if dir.y > 0.0 { gap } else { -gap - CROSSHAIR_ARM };
+            (-CROSSHAIR_THICKNESS / 2.0, top)
+        };
+        if node.left != px(left) || node.top != px(top) {
+            node.left = px(left);
+            node.top = px(top);
+        }
+    }
 }
 
 /// Shows how wide a choked gun's shots will spread (see `Weapon::choke`).
@@ -1647,12 +1717,8 @@ pub(super) fn update_choke_ring(
     if !shown {
         return;
     }
-    let fov = match *projection {
-        Projection::Perspective(perspective) => perspective.fov,
-        _ => 1.0,
-    };
     // Where the edge of the cone lands on the screen.
-    let radius = player.spread().tan() / (fov / 2.0).tan() * ui_size(&window, &ui_scale).y / 2.0;
+    let radius = screen_radius(player.spread(), &window, &projection, &ui_scale);
     let size = px((radius * 2.0).round());
     if node.width != size {
         node.width = size;
