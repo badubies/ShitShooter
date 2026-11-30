@@ -27,6 +27,7 @@ use crate::{
     weapons::{self, GUN_COUNT, IRON_SIGHTS, KNIFE, KNIFE_RANGE, SightId, WEAPONS, WeaponId, hit_damage, weapon},
 };
 
+pub mod botrun;
 mod bots;
 mod combat;
 mod game;

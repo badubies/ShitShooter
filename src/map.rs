@@ -195,6 +195,15 @@ impl Prop {
     }
 }
 
+/// True if a model can stand turned any way, not only by quarter turns:
+/// one with no boxes, or whose boxes are all thin columns about its own
+/// axis (a trunk, a pole), which block the same however it is turned.
+pub fn turns_any_way(model: usize) -> bool {
+    PROPS[model].colliders.iter().all(|[x0, _, z0, x1, _, z1]| {
+        (x0 + x1).abs() < 1e-3 && (z0 + z1).abs() < 1e-3 && ((x1 - x0) - (z1 - z0)).abs() < 1e-3 && x1 - x0 <= 1.0
+    })
+}
+
 /// A road drawn over the terrain, along its centre line.
 pub struct Road {
     pub points: Vec<Vec2>,
@@ -567,6 +576,24 @@ impl Map {
         self.props.push(prop);
     }
 
+    /// As `add_prop`, but a model that turns any way (`turns_any_way`) is
+    /// only drawn turned, as are its solids: its boxes, columns about its
+    /// own axis, stay square to the map.
+    pub fn add_prop_turned(&mut self, model: usize, pos: Vec3, yaw: f32, scale: f32) {
+        let square = Prop { model, pos, yaw: if turns_any_way(model) { 0.0 } else { yaw }, scale };
+        for (min, max) in square.boxes() {
+            self.blocks.push(Block {
+                min,
+                max,
+                color: [0.0; 3],
+                visible: false,
+            });
+        }
+        let prop = Prop { model, pos, yaw, scale };
+        self.ramps.extend(prop.ramps());
+        self.props.push(prop);
+    }
+
     /// Stands a model on the map for show only: nothing collides with it.
     pub fn add_decor(&mut self, model: usize, pos: Vec3, yaw: f32, scale: f32) {
         self.props.push(Prop { model, pos, yaw, scale });
@@ -626,7 +653,12 @@ impl Map {
     /// The map to play `mode` on: outside conquest, without its flagpoles
     /// (nor anything left of them to bump into).
     pub fn for_game(id: u8, mode: u8) -> Map {
-        let mut map = Map::by_id(id);
+        Map::by_id(id).for_mode(mode)
+    }
+
+    /// This map as `mode` is played on it (see `for_game`).
+    pub fn for_mode(self, mode: u8) -> Map {
+        let mut map = self;
         if modes::info(mode).needs != Needs::Flags {
             let boxes: Vec<(Vec3, Vec3)> =
                 map.props.iter().filter(|prop| prop.model == FLAGPOLE).flat_map(Prop::boxes).collect();

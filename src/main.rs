@@ -131,10 +131,18 @@ pub struct LaunchArgs {
     pub map: Option<u8>,
     /// Hidden developer option: play a scripted match and save screenshots here.
     pub selftest: Option<String>,
+    /// Hidden developer option: have bots play `--map` in `--mode` for this
+    /// many seconds, with no window, and say where they got stuck and where
+    /// nobody went.
+    pub bots_play: Option<f32>,
     /// Hidden developer option: save a picture of `--map` from `--from`,
     /// looking at `--at`, to ship with it, and quit.
     #[cfg(feature = "client")]
     pub map_picture: Option<map_pictures::PictureOrder>,
+    /// Hidden developer option: save pictures of `--map` from every place
+    /// that matters into this folder, and quit.
+    #[cfg(feature = "client")]
+    pub map_tour: Option<map_pictures::TourOrder>,
 }
 
 #[cfg(feature = "client")]
@@ -197,6 +205,7 @@ fn parse_args() -> Result<LaunchArgs, String> {
     let mut mode_given = false;
     // `--map-picture` and how it is taken.
     let mut picture: Option<String> = None;
+    let mut tour: Option<String> = None;
     let (mut from, mut at, mut fov, mut exposure): (Option<[f32; 3]>, Option<[f32; 3]>, Option<f32>, f32) = (None, None, None, 0.0);
     fn point(flag: &str, text: String) -> Result<[f32; 3], String> {
         let parts: Vec<f32> = text.split(',').map(|part| part.trim().parse::<f32>()).collect::<Result<_, _>>().map_err(|_| format!("{flag} wants X,Y,Z, not '{text}'"))?;
@@ -264,6 +273,8 @@ fn parse_args() -> Result<LaunchArgs, String> {
             }
             "--selftest" => args.selftest = Some(value("directory")?),
             "--map-picture" => picture = Some(value("file")?),
+            "--map-tour" => tour = Some(value("directory")?),
+            "--bots-play" => args.bots_play = Some(number::<f32>(&flag, value("seconds")?)?.clamp(1.0, 7200.0)),
             "--from" => from = Some(point(&flag, value("X,Y,Z")?)?),
             "--at" => at = Some(point(&flag, value("X,Y,Z")?)?),
             "--fov" => fov = Some(number::<f32>(&flag, value("degrees")?)?.clamp(5.0, 120.0)),
@@ -295,6 +306,27 @@ fn parse_args() -> Result<LaunchArgs, String> {
         }
         #[cfg(not(feature = "client"))]
         let _ = (file, game(from), game(at), fov, exposure);
+    }
+    if let Some(dir) = tour {
+        let Some(id) = args.map else {
+            return Err("--map-tour needs --map".to_string());
+        };
+        // In conquest where the map has flags, so their poles are up; else
+        // in the first mode it is played in.
+        let modes = [modes::MODE_CONQUEST].into_iter().chain(0..modes::count());
+        if !mode_given && let Some(mode) = modes.into_iter().find(|mode| map::plays(id, *mode)) {
+            args.server.mode = mode;
+        }
+        #[cfg(feature = "client")]
+        {
+            args.map_tour = Some(map_pictures::TourOrder {
+                dir: dir.into(),
+                map: id,
+                mode: args.server.mode,
+            });
+        }
+        #[cfg(not(feature = "client"))]
+        let _ = dir;
     }
     // A course on its own means a race.
     if map::is_course(args.server.map) && args.server.mode == modes::MODE_FFA {
@@ -358,6 +390,21 @@ fn main() {
         return;
     }
 
+    if let Some(seconds) = args.bots_play {
+        attach_console(false);
+        for problem in &map_problems {
+            eprintln!("{problem}");
+        }
+        match server::botrun::bots_play(args.server.clone(), seconds) {
+            Ok(report) => print!("{report}"),
+            Err(err) => {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     if args.hub {
         attach_console(true);
         for problem in &map_problems {
@@ -411,7 +458,7 @@ fn main() {
 /// Opens the game window and runs the game until it is closed.
 #[cfg(feature = "client")]
 fn run_game(args: LaunchArgs) {
-    if args.selftest.is_some() || args.map_picture.is_some() {
+    if args.selftest.is_some() || args.map_picture.is_some() || args.map_tour.is_some() {
         attach_console(false);
     }
 
@@ -423,7 +470,7 @@ fn run_game(args: LaunchArgs) {
 
     // The self-test's window opens behind whatever has focus, to watch or
     // not: it draws off screen (see `devtools`), whatever covers it.
-    let focused = args.selftest.is_none() && args.map_picture.is_none();
+    let focused = args.selftest.is_none() && args.map_picture.is_none() && args.map_tour.is_none();
     let exit = App::new()
         .add_plugins(
             DefaultPlugins

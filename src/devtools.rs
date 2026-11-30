@@ -998,52 +998,9 @@ fn selftest_play(
         println!("[selftest] shotgun aim {:.2} choke {:.2} spread {:.3}", player.aim, player.choke(), player.spread());
         test.capture("choke.png");
     }
-    // Conquest outdoors: the map from the air first, with nothing over it.
-    // The whole of it from where the menu's camera circles (the map's
-    // picture in the lobby), then each flag's surroundings.
+    // (The map from the air, each flag and each base: `--map-tour`.)
     let conquest = session.mode == MODE_CONQUEST;
-    let (mut step, mut at) = (13, 10.9);
-    if conquest && map.0.terrain.is_some() {
-        let (middle, distance, height) = map.0.look.orbit;
-        let mut views = vec![("overview.png".to_string(), middle + Vec3::new(-0.62, 0.0, 0.78) * distance + Vec3::Y * height, middle)];
-        for flag in &map.0.flags {
-            let out = flag.pos.with_y(0.0).normalize_or(Vec3::Z);
-            let from = flag.pos + (out + Vec3::new(out.z, 0.0, -out.x) * 0.5) * 42.0 + Vec3::Y * 26.0;
-            views.push((format!("over_{}.png", flag.name.to_ascii_lowercase()), from, flag.pos));
-        }
-        for (team, base) in map.0.bases.iter().enumerate().filter(|(_, base)| !base.is_empty()) {
-            let yard = base.iter().map(|spawn| spawn.pos).sum::<Vec3>() / base.len() as f32;
-            let out = yard.with_y(0.0).normalize_or(Vec3::Z);
-            let from = yard + (out + Vec3::new(out.z, 0.0, -out.x) * 0.6) * 34.0 + Vec3::Y * 26.0;
-            views.push((format!("over_base_{team}.png"), from, yard));
-        }
-        // And from the ground: out of the first base towards the middle.
-        if let Some(spawn) = map.0.bases[0].first() {
-            let yard = map.0.bases[0].iter().map(|spawn| spawn.pos).sum::<Vec3>() / map.0.bases[0].len() as f32;
-            views.push(("from_base.png".to_string(), spawn.pos + Vec3::Y * 0.5, yard.with_y(yard.y + 1.0) * 0.7));
-        }
-        for (name, from, target) in views {
-            if test.reached(step, at) {
-                player.teleport(from);
-                let to = target - player.eye();
-                player.yaw = (-to.x).atan2(-to.z);
-                player.pitch = to.y.atan2(to.with_y(0.0).length());
-                player.unarmed = true;
-                test.hide_hud = true;
-            }
-            if test.reached(step + 1, at + 0.4) {
-                test.capture(&name);
-            }
-            step += 2;
-            at += 0.5;
-        }
-        if test.reached(step, at) {
-            player.unarmed = false;
-            test.hide_hud = false;
-        }
-        step += 1;
-        at += 0.1;
-    }
+    let (step, at) = (13, 10.9);
     // Conquest: onto the nearest flag, looking at its pole, and a look once
     // it is partly ours.
     if test.reached(step, at)
@@ -1225,10 +1182,9 @@ fn selftest_course(
 }
 
 /// The sniper mode's script. Alone, we are the sniper: the view from the
-/// platform as we come in, down over its wall and through the scope; then
-/// the map as the runners see it, from where they come in to under the
-/// platform, with how fast it draws from each place; one of its spot
-/// lamps, if it has any; and the whole of it from above.
+/// platform as we come in, down over its wall and through the scope; and
+/// one of its spot lamps, if it has any. (The map as the runners see it,
+/// and from above: `--map-tour`.)
 fn selftest_sniper(
     time: &Time,
     session: &Session,
@@ -1251,13 +1207,9 @@ fn selftest_sniper(
         return;
     };
     test.clock += time.delta_secs();
-    captured.frames.0 += 1;
-    captured.frames.1 += time.delta_secs();
     // The way the runners go, and the middle of the line they start on.
     let along = (finish.center - start.pos).with_y(0.0).normalize_or_zero();
     let across = Vec3::new(-along.z, 0.0, along.x);
-    let middle = start.pos + across * (finish.center - start.pos).dot(across);
-    let run = (finish.center - middle).with_y(0.0).length();
     let towards = |dir: Vec3| (-dir.x).atan2(-dir.z);
     if test.reached(0, 0.6) {
         println!("[selftest] on the platform at {:.1?}, {:.0} m from the runners", player.pos, post.pos.distance(start.pos));
@@ -1284,35 +1236,8 @@ fn selftest_sniper(
     if test.reached(5, 2.8) {
         mouse.release(MouseButton::Right);
     }
-    // The runners' side: from behind where they come in, then every so far
-    // down the map, looking at the platform.
-    const STOPS: [f32; 8] = [-0.02, 0.05, 0.2, 0.34, 0.5, 0.64, 0.8, 0.93];
-    for (index, part) in STOPS.into_iter().enumerate() {
-        let at = 3.0 + index as f32 * 0.9;
-        if test.reached(6 + 2 * index as u32, at) {
-            let side = [0.0, 2.5, -3.0, 4.0, -1.0, -5.5, 6.5, 1.5][index];
-            let mut feet = middle + along * run * part + across * side;
-            // Out of whatever stands there.
-            for _ in 0..40 {
-                if map.0.is_free(feet.with_y(start.pos.y + 0.3), PLAYER_HALF) {
-                    break;
-                }
-                feet += across * 0.5;
-            }
-            player.teleport(feet.with_y(start.pos.y + 0.3));
-            player.yaw = towards(along);
-            player.pitch = 0.06;
-            captured.frames = (0, 0.0);
-        }
-        if test.reached(7 + 2 * index as u32, at + 0.6) {
-            // How fast it draws from here, the frame of the move left out.
-            let (frames, seconds) = captured.frames;
-            println!("[selftest] street {}: {:.0} frames a second", index + 1, frames.saturating_sub(1) as f32 / seconds.max(1e-3));
-            test.capture(&format!("sniper_street_{}.png", index + 1));
-        }
-    }
-    let mut step = 6 + 2 * STOPS.len() as u32;
-    let mut at = 3.0 + STOPS.len() as f32 * 0.9;
+    // (The runners' side of it, down the street and from above: `--map-tour`.)
+    let (mut step, mut at) = (6, 3.0);
     // A spot lamp, if the map has one, from a little way off: its light on
     // the ground, and in the mist if there is any.
     if let Some(lamp) = map.0.lamps.iter().find(|lamp| lamp.cone.is_some()) {
@@ -1335,31 +1260,7 @@ fn selftest_sniper(
         step += 2;
         at += 0.9;
     }
-    // The whole map, from high behind the runners, with nothing over it.
     if test.reached(step, at) {
-        let from = middle - along * 28.0 + Vec3::Y * 46.0 + across * 10.0;
-        player.teleport(from);
-        let to = middle + along * run * 0.42 - player.eye();
-        player.yaw = towards(to);
-        player.pitch = to.y.atan2(to.with_y(0.0).length());
-        test.hide_hud = true;
-    }
-    if test.reached(step + 1, at + 0.5) {
-        test.capture("sniper_overview.png");
-    }
-    // And from over the platform, back the way they come.
-    if test.reached(step + 2, at + 0.6) {
-        let from = post.pos + along * 10.0 + Vec3::Y * 22.0 - across * 6.0;
-        player.teleport(from);
-        let to = middle + along * run * 0.6 - player.eye();
-        player.yaw = towards(to);
-        player.pitch = to.y.atan2(to.with_y(0.0).length());
-    }
-    if test.reached(step + 3, at + 1.1) {
-        test.capture("sniper_overview_back.png");
-    }
-    if test.reached(step + 4, at + 1.3) {
-        test.hide_hud = false;
         connection.send(&ClientMsg::EndMatch);
     }
 }
@@ -1387,8 +1288,6 @@ struct Captured {
     body: Option<Entity>,
     body_shots: usize,
     body_at: Option<Vec3>,
-    /// Frames drawn, and the seconds they took, since the last move.
-    frames: (u32, f32),
     /// Frames into the look at every gun, and the gun to put back after it.
     gallery: u32,
     gallery_gun: Option<GunSlot>,

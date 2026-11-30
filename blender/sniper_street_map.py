@@ -1376,6 +1376,10 @@ scene.shitshooter_ambient = 175.0
 scene.shitshooter_fog_start = 45.0
 scene.shitshooter_fog_end = 430.0
 
+# Where the script put everything, for blender/placements.py to tell what
+# was moved by hand since.
+shitshooter_maps.remember_placements(scene)
+
 path = os.path.join(ROOT, "assets", "maps", "Sniper Street.json")
 ok, lines = shitshooter_maps.export(bpy.context, path)
 print("\n".join(line for line in lines if "cut into sections" not in line))

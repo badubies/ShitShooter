@@ -28,7 +28,7 @@ they are; no new one is made in code. First what a file can hold, since
 without it a conquest map cannot be made this way; then the tour and the
 checks, which are an agent's eyes; then the rest.
 
-- [ ] 1. A map file holds everything a built-in map has. For each, the
+- [x] 1. A map file holds everything a built-in map has. For each, the
   exporter reads it from the scene, `custom.rs` builds it, **Check map**
   says what is wrong with it, and `blender/README.md` says how to make it.
   Bump `format` once; older files still read.
@@ -92,14 +92,47 @@ checks, which are an agent's eyes; then the rest.
     plays a small conquest map from a file that
     `blender/example_conquest_map.py` builds: terrain, a road, props,
     flags and bases.
-- [ ] 2. The script is the map, and a hand edit survives it. Today running
+  - Done as written, but for these:
+    - A model is linked as its mesh, not as a collection instance:
+      `art/map_props.blend` has one object a model and no collections, and
+      making it again would have written all 42 `.glb` files anew. A mesh
+      object whose mesh is linked from the library is a prop
+      (`prop_name`); it is seen as it is and follows the library the same.
+    - Trees, bushes, rocks, the cliff and the two poles turn any way, not
+      only models with solids alone: their boxes are thin columns about
+      their own axis (`map::turns_any_way`), which the game leaves square
+      (`Map::add_prop_turned`). The add-on's list of models, and which turn
+      how (`PROPS`), is checked against the game's by a test.
+    - Heights are signed 16-bit centimetres (327 m either way); colours,
+      which the plan did not say, three bytes a corner, also base64.
+    - Added: `play`, a box round the part that is played in. The game
+      walls it in and keeps the bots inside; with ground and no `play`,
+      the walls stand at the ground's edge. Without it a map with ground
+      has no edge at all, as the ground goes on at its last height.
+    - On a map with ground, spawns, flags, pads, armor and the hill are
+      put on what is under them (`SETTLE`), so an empty need not sit on
+      the ground to the centimetre.
+    - A file with none of the new things is still written as format 1, so
+      a game from before reads it: Sniper Street's file did not change.
+    - A dirt road is coloured into the ground by the game (`color_roads`),
+      gravel under a paved one.
+- [x] 2. The script is the map, and a hand edit survives it. Today running
   a map's script again puts everything back where the script has it,
   wiping whatever the user moved in the `.blend`. Read back what was
   moved (by object name, against where the script put it) so it can go
   into the script's numbers: e.g. `blender/placements.py <map>.blend`
   printing each thing that moved and where to. Until then, ask the user
   before running a script over a `.blend` they may have touched.
-- [ ] 3. `--map-tour <dir> --map <name>`: the same views of any map, with
+  - A script calls `shitshooter_maps.remember_placements()` before it
+    saves, which notes on every object where it stands; `blender
+    --background <map>.blend --python blender/placements.py` then lists
+    what was moved, turned, scaled, added or deleted since. Sniper
+    Street's script and the conquest example's do. Before Sniper Street's
+    was run again to note them, its `.blend` was compared with a fresh
+    build of the script: nothing had been moved.
+  - It does not write the script's numbers for you, and does not see a
+    mesh edited in place. Run it before running any map's script again.
+- [x] 3. `--map-tour <dir> --map <name>`: the same views of any map, with
   no code written for it. The whole map from above, each spawn and base,
   over each flag, the hill and the finish, and along the way between
   them, with the frame rate at each stop. Built on the picture camera in
@@ -107,19 +140,46 @@ checks, which are an agent's eyes; then the rest.
   settles), so it needs no match and never takes the focus. It takes over
   from the self-test's views made for one map (the sniper's street stops,
   conquest's flight over a map) where those only look.
-- [ ] 4. Checks every shipped map passes, in
+  - `take_tour` in `map_pictures.rs`. Pictures are 1280 x 720 JPEGs,
+    numbered, with `tour.txt` listing each with its frame rate and where
+    the camera stood (Blender's coordinates, to copy into
+    `--map-picture`). The main camera draws nothing meanwhile, so the rate
+    is the tour's view's. A stop much slower than the map's others (under
+    0.6 of the middle one) is marked `SLOW`; where bots have no way to a
+    place it says `NO WAY ON FOOT`.
+    21 pictures of the conquest example in 26 s.
+  - Gone from the self-test: the sniper's eight street stops and two
+    overviews, and conquest's flight (`overview.png`, `over_*.png`,
+    `from_base.png`). It keeps what it does rather than looks at: the
+    platform, the scope, a spot lamp, taking a flag, the deploy screen.
+- [x] 4. Checks every shipped map passes, in
   `custom::tests::the_shipped_maps_can_be_played`: no spawn in a solid or
   in the air; bots (`nav.rs`) get from every spawn to every flag, the hill
   and the finish; nowhere to fall off but on a course; within a budget of
   solids, and of frame rate at the tour's stops. Each mode adds its own,
   as the sniper's (nobody comes in where the sniper sees) and Summit's
   (nobody sees into a base from the high ground) do now.
-- [ ] 5. Bots play it: the self-test, on any map with a mode that has
+  - `custom::tests::sound`, which every map in `assets/maps` and the
+    conquest example go through. Falling off is looked for by going
+    everywhere somebody can get to from a spawn by walking, dropping and
+    jumping (3 m: a jump and the one in the air), half a metre at a time.
+    The budget is 5,000 solids, its own and its models' boxes (Sniper
+    Street has some 2,300). `what_is_wrong_with_a_map_is_found` checks
+    the checks.
+  - Not in the tests: the frame rate, which needs the game drawing. The
+    tour says it at each stop, but holds no map to a budget of it (see
+    "Worth knowing").
+- [x] 5. Bots play it: the self-test, on any map with a mode that has
   bots, says where they got stuck and which parts of the map nobody went
   to (a coarse grid of where they have been).
+  - Not in the self-test, whose match is eleven seconds, but by itself:
+    `--bots-play <seconds> --map <name> --mode <mode>`
+    (`server/botrun.rs`) plays that long between eight bots with no
+    window, some 300 times faster than the clock, then says where bots
+    gave up on their way (`Bot::gave_up`) and prints the map from above in
+    6 m squares: walked through, passed, never reached, nowhere to walk.
 
-How an agent makes a map (once 1 to 4 are done; until then, as far as they
-go):
+How an agent makes a map:
 
 1. A brief for the user before anything is built: the layout as a sketch,
    how players move through it and where they see each other from, what
@@ -128,7 +188,8 @@ go):
 2. The script, as `sniper_street_map.py` is made: one object a thing, each
    part drawing from dice of its own (`own_dice`), and what is to be tuned
    by playing in numbers near the top.
-3. `cargo test`, then the tour. Look at every picture, fix, and again.
+3. `cargo test` (with the map in `assets/maps`), then the tour and
+   `--bots-play`. Look at every picture, fix, and again.
 4. Its picture with `--map-picture`, the command at the top of the script
    (see "Before you start").
 5. To the user to play, with a list of what to tune by playing, as each
@@ -136,6 +197,27 @@ go):
 
 Worth knowing:
 
+- `--map-tour`, `--map-picture` and the self-test find the game's models
+  and textures only through `cargo run`. Started as `target/debug/shitshooter`
+  the map comes up bare, with "Path not found" in what it prints.
+- The example's script would not put a spawn where something stands
+  (`clear`): its first build had a rock, a container and a bunker in
+  three of them, which the game's tests said. A map's script should check
+  the same before the game does.
+- The tour's frame rate is its own camera's (1280 x 720, four samples a
+  pixel, in a debug build), not a player's, and moves with what else the
+  machine is doing (63 to 104 for the same views of the example on two
+  runs here). Sniper Street, which plays well, draws at 23 to 30 down the
+  street by it and 43 to 56 from the air: a first try at a fixed budget
+  (45) marked nearly all of it slow. So a stop is marked against the
+  map's other stops, and a new map is held against Sniper Street's
+  numbers from the same machine. A budget in frames a player gets is
+  still to do: it wants the game's own camera at each stop.
+- Bots get stuck on the flagpole of a flag they walk straight at (once in
+  five minutes on the example): theirs to fix in `bots.rs`, not the map's.
+- For the user to tune by playing, on the conquest example: how far the
+  flags reach (`REACH`), how high the knoll is, whether the bastions hide
+  the bases well enough, and where the pads throw you.
 - `--map-picture` and `--from`/`--at` take Blender's coordinates; the game's
   are (x, z, -y) of them. The self-test prints the game's.
 - A second checkout built with the same `target` folder (`CARGO_TARGET_DIR`)
@@ -188,7 +270,8 @@ Worth knowing:
   summit::tests::preview -- --ignored` draws it from above, 3 pixels to the
   metre: cover by height, banks, spawns, flags, armor, trees, and where
   each pad throws you.
-- The selftest in conquest on an outdoor map now flies over it first:
+- (Round 12: these views went to `--map-tour`, and out of the selftest.)
+  The selftest in conquest on an outdoor map now flies over it first:
   `overview.png` (from where the menu's camera circles: Summit's picture in
   the lobby is this one, scaled to 640 x 360), `over_a.png` to
   `over_e.png` above each flag, `over_base_0.png` and `over_base_1.png`,

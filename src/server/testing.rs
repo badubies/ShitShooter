@@ -47,3 +47,23 @@ pub(crate) fn match_with_one_person_carrying(grenade: GrenadeKind) -> (Server, P
 pub(crate) fn match_with_one_person() -> (Server, PlayerId) {
     match_with_one_person_carrying(FRAG)
 }
+
+/// A match of `mode` between `bots` bots on `map`, which need not be one of
+/// the game's own (a map built from a file), the countdown over.
+pub(crate) fn bots_on(map: Map, mode: u8, bots: usize) -> Server {
+    // On any map the mode is played on: it is swapped for `map` at once.
+    let stand_in = (0..map::BUILT_IN).find(|id| map::plays(*id, mode)).unwrap_or(0);
+    let mut server = Server::bind(ServerSettings {
+        port: 0,
+        mode,
+        map: stand_in,
+        bots,
+        ..ServerSettings::default()
+    })
+    .unwrap();
+    server.nav = nav_for(&map, mode);
+    server.map = map;
+    server.start_match();
+    server.countdown = 0.0;
+    server
+}

@@ -7,6 +7,8 @@ Build a map in Blender, export it into the game's `maps` folder, and pick it in 
 1. Blender 4.2 or newer: **Edit → Preferences → Add-ons**, the menu at the top right → **Install from Disk…**, and pick [`shitshooter_maps.py`](shitshooter_maps.py). Tick **ShitShooter map tools**.
 2. Make a `maps` folder next to the game (`shitshooter.exe`). This is where your own maps go. If you installed with the launcher, that's `%LOCALAPPDATA%\ShitShooter\maps` on Windows, `~/Library/Application Support/ShitShooter/maps` on a Mac and `~/.local/share/ShitShooter/maps` on Linux. When running from the source with `cargo run`, use the `maps` folder at the top of the repository. Git ignores it, so work in progress never gets committed by accident.
 
+3. For the game's own models (houses, trees, crates, cars…), the add-on needs [`art/map_props.blend`](../art/map_props.blend) from the repository. Working in the repository it finds the file by itself. Otherwise the sidebar asks where it is the first time you add a model.
+
 To start from an example, open [`example_surf.blend`](example_surf.blend). It has a start deck, three surf ramps, a checkpoint, a finish deck and a kill zone. Its export, [`example surf.json`](example%20surf.json), plays once you copy it into your `maps` folder. [`example_surf_map.py`](example_surf_map.py) is the script that builds both.
 
 ## Shipping a map with the game
@@ -26,6 +28,28 @@ A map in your own `maps` folder wins over a shipped one with the same name. So t
 A lobby server (`--hub`) or a dedicated one (`--server`) offers the maps in the `maps` and `assets/maps` folders next to it, and sends them to the players the same way.
 
 If a map file can't be played (it's broken, or made by an older version of the exporter), it's left out of the picker, and the reason is in the game's log.
+
+## Checking a map
+
+**Check map** in Blender tells you what the exporter makes of the scene. The game has three more checks, all run from the repository, none of which takes the focus or needs you to play:
+
+```
+cargo run -- --map-tour <folder> --map "<map name>"
+```
+
+takes pictures of the map from every place that matters and saves them into the folder, with a list of them in `tour.txt`: the whole map from straight above and at a slant, each place players come in and what they see from there, each base and each flag from the air, the hill and the finish, and a stop every 30 m along the way on foot from the first spawn to each of them. Each line says how many frames a second the tour drew from there and where the camera stood, in Blender's coordinates. The rate is the tour's own camera's, which draws more finely than the game and is slower for it, so it isn't what a player gets: it tells one stop from another, and one map from another on the same machine (Sniper Street, which plays well, is the one to compare with). A stop marked `SLOW` is much slower than the map's other stops and has too much in view. `NO WAY ON FOOT` means bots cannot get there. It takes about a second a picture. Add `--mode <mode>` to see the map as another mode has it (flagpoles only stand in conquest).
+
+```
+cargo run -- --bots-play 300 --map "<map name>" --mode conquest
+```
+
+has eight bots (or `--bots <n>`) play that many seconds of the mode with no window, in a second or two, and says where bots got stuck, and prints the map from above in 6 m squares: walked through, never reached, or nowhere to walk. A square nobody went to is somewhere the map gives no reason to go.
+
+```
+cargo test
+```
+
+checks every map in `assets/maps/`: no spawn is inside something or in the air; bots have a way on foot from every spawn to every flag, the hill and the finish; nobody can walk, drop or jump their way off the map (courses aside); and it has no more than 5,000 solids. A sniper map is also checked for the sniper seeing where the runners come in. To have a map of your own checked before it ships, copy it into `assets/maps/` and run the tests.
 
 ## The map's picture
 
@@ -61,6 +85,35 @@ Blender's metres are the game's metres, and Z is up. Players are about 1.8 m tal
 - A face steeper than about **45°** is surfed: you slide on it and strafe against it. A flatter one is ground you stand on. Surf ramps usually have faces of 50° to 65°.
 - An object whose name starts with **`clip`** is solid but invisible. Use it for invisible walls.
 
+### The ground
+
+A mesh named **`terrain`** is the ground, for a map out of doors. It can be made any way you like: a grid you sculpt, a plane with a Displace modifier, the landscape add-on, a heightmap.
+
+- The game's ground is a square grid of heights, so the exporter doesn't copy your mesh: it looks straight down at it every 2 m (**Ground grid** in the sidebar; 2 m is what the built-in maps use) and takes the height where it meets the mesh. Whatever the mesh is made of, the game gets a clean grid, and you stand on exactly what the game draws.
+- The grid is square, as wide as the mesh's longer side. Where a corner of it is off the mesh, it takes the height of the mesh's edge.
+- **Vertex colours** (Vertex Paint) are the ground's colours, taken at the same corners. Without any, it's the game's grass.
+- Between two corners the ground is a straight slope. So a bank that isn't on the grid's lines comes out as a slope, and one meant to be too steep to climb can end up walkable. Put the top and the bottom of a bank on the grid's lines (they start at the mesh's corner: every 2 m from there), or make it a solid. **Check map** says where a bank steep in Blender comes out walkable in the game, and where the game's ground is far off the mesh. Ground steeper than about 45° can't be walked up.
+- For a real cliff, an overhang or a cave, use solids (or the library's `cliff`): the ground can't fold over itself.
+- An empty Cube named **`play`** marks the part of the map that's played in. The game puts walls nobody sees round it (only its size seen from above counts), and bots stay inside it. Without one, the whole ground is played in and the walls stand at its edge. Let the ground run on past the play area, with trees on it, so the map doesn't end at a wall.
+- On a map with ground, a marker within a few metres above the ground (or a metre under it) is put on what's under it: the ground, a floor, a roof. So spawns, flags, pads and armor don't need to be placed to the centimetre.
+
+### Roads
+
+A curve named **`road`** (no bevel) is a road over the ground, along the curve as seen from above. Its custom properties say how wide it is (**width**, 6 m unless you say) and whether it's **paved**: asphalt with a dashed line, or, unticked, a dirt track that is only coloured into the ground. (The Road button adds one.)
+
+The game draws a road over the ground as it is. It doesn't level it, so on a slope the ground pokes through. **Flatten under road** levels the ground's mesh under the selected roads (or all of them) and eases it in either side. Where two roads cross, flatten the one that should stay level last. Roads need a `terrain`.
+
+### The game's models
+
+**Model from the library** in the sidebar stands one of the game's own models at the 3D cursor: the houses, barn, warehouse, chapel, ruin, bunker, tents, towers, crates, barrels, sandbags, fences, cars, containers, trees, bushes and rocks the built-in maps are dressed with. The mesh is linked from `art/map_props.blend`, so you see the real model, and it follows the library when a model changes.
+
+- In the map file a model is only its name, place, turn and size, so a map full of them stays small. The game draws it, collides with it, and bots path round it, as on the built-in maps.
+- Turn it about Z only, and scale it the same every way. A model can't be tilted or stretched.
+- Most models block as boxes that stay square to the map, so they **turn by quarter turns only** (0°, 90°, 180°, 270°): a car at 37° would block as if it stood square. Trees, bushes, rocks, the cliff, the power pole and the lamp post turn any way. **Check map** says which is wrong, and the exporter refuses to export until it's fixed.
+- Only the library's models can be used. A map file can't bring a model of its own, because the players who join only have what ships with the game. Anything else is a mesh of your own (and so solids). A new model for everybody goes into `art/map_props.py` first.
+- Don't add `flagpole`: the game stands one at every flag.
+- A model is for upright things there are many of. Something lying at an odd angle (a wreck on its side) is a mesh of your own.
+
 ### Looks
 
 - A mesh's **material** gives it its colour (the Principled BSDF's Base Color).
@@ -94,11 +147,28 @@ Names are matched without regard to case, and Blender's `.001` endings are ignor
 | `finish spawn` | Optional: where you wait after finishing a race. Otherwise it's the first spawn. |
 | `kill` | Optional boxes that count as falling off: you go back to your last checkpoint (or the start). Otherwise you've fallen off 10 m below the lowest solid. Unlike the other boxes, a kill box can be tilted any way, so a thin slab can lie under a slope. (The others only turn about Z.) |
 
-A map with a `start` and a `finish` is a **course**, played in **Race** and **Time trial**. A map without them is played in **Free for all** and **Team deathmatch**, and it only needs spawns.
+A map with a `start` and a `finish` is a **course**, played in **Race** and **Time trial**. A map without them is played in **Free for all**, **Team deathmatch** and **Gun run**, and it only needs spawns.
+
+These make it a map for more:
+
+| Name | What it is |
+| --- | --- |
+| `flag A`, `flag B`, … (up to `flag H`) | A flag to take in **Conquest**: where the foot of its pole is. Shown as a **Circle** or **Sphere** empty, its size is how far from the pole still counts as on the flag (11 m otherwise). |
+| `spawn A`, `spawn B`, … | Where the team holding that flag comes in: several round each flag, out of sight of the next one. |
+| `spawn blue`, `spawn red` | The two teams' bases, where they come in holding no flag. At least 8 each, and out of sight of the other team. |
+| `hill` | The middle of the zone to hold in **King of the hill**. |
+| `pad` | A jump pad that throws you straight up, **up** metres (custom property; 4 unless you say), keeping the speed you ran onto it with. |
+| `pad 1` and `pad 1 to` | A jump pad that throws you to where `pad 1 to` is, peaking **over** metres (3 unless you say) above the higher of the two. Number each pair. A Cube empty's size is the pad's (1 m either way from its middle otherwise). |
+| `armor` | Where armor lies to pick up. At most 32. |
+| `play` | The part that's played in (see The ground). |
+
+A map with at least two flags, spawns round each, and both bases is played in **Conquest** too; one with a `hill`, in **King of the hill**. With flags and bases a map needs no plain `spawn`: in the other modes players come in round the flags and in the bases. (The Flag button adds a flag with four spawns round it.)
 
 ### A map made for one mode
 
-**Made for** in the sidebar says which mode a map is for. **Automatic** is the rule above. A map made for a mode is offered in that mode only, and **Check map** says what it still needs.
+**Made for** in the sidebar says which mode a map is for. **Automatic** is the rule above. A map made for a mode (**Sniper**, **Conquest** or **King of the hill**) is offered in that mode only, and **Check map** says what it still needs.
+
+[`example_conquest_map.py`](example_conquest_map.py) builds a small conquest map that has all of the above, [`example_conquest.blend`](example_conquest.blend), exported as [`example conquest.json`](example%20conquest.json): rolling ground with a knoll in the middle, a road and a track, a farm, a ruin and a depot made of the library's models, three flags, two bases, a hill, pads and armor. Copy the `.json` into your `maps` folder to play it.
 
 **Sniper**: one player is the sniper on a platform, and everybody else runs for it on foot, unarmed, from cover to cover. A map for it needs:
 
@@ -116,7 +186,28 @@ It has no `start`. The sniper walks and cannot jump, so a wall round the platfor
 blender --background --factory-startup --python blender/example_sniper_map.py -- <repo root>
 ```
 
-The map the mode ships with, **Sniper Street**, is built the same way, by [`sniper_street_map.py`](sniper_street_map.py): a street at night between two rows of buildings, the runners behind a roadblock at one end and the sniper on an overpass at the other, with wrecked cars, a bus on its side, containers, blast walls and the rubble of two buildings between them. It saves [`sniper_street.blend`](sniper_street.blend) and exports `assets/maps/Sniper Street.json`. Everything in it is one object a thing (a car, a row of blast walls, a heap of rubble), so to change the map, open the `.blend`, move things about and **Export again**; to change what a car or a building is made of, change the script and run it again (which puts everything back where the script has it). Its picture, `assets/maps/Sniper Street.jpg`, looks down the street from over the runners' roadblock to the overpass; the command that takes it is at the top of the script.
+The map the mode ships with, **Sniper Street**, is built the same way, by [`sniper_street_map.py`](sniper_street_map.py): a street at night between two rows of buildings, the runners behind a roadblock at one end and the sniper on an overpass at the other, with wrecked cars, a bus on its side, containers, blast walls and the rubble of two buildings between them. It saves [`sniper_street.blend`](sniper_street.blend) and exports `assets/maps/Sniper Street.json`. Everything in it is one object a thing (a car, a row of blast walls, a heap of rubble), so to change the map, open the `.blend`, move things about and **Export again**; to change what a car or a building is made of, change the script and run it again (which puts everything back where the script has it: see below). Its picture, `assets/maps/Sniper Street.jpg`, looks down the street from over the runners' roadblock to the overpass; the command that takes it is at the top of the script.
+
+## A map made by a script
+
+A map can be built by a script instead of by hand, as the examples and Sniper Street are: the script makes the scene, saves the `.blend` and exports the map, so the whole map can be made again from its numbers. The add-on has helpers for one (`import shitshooter_maps as maps`):
+
+| Helper | What it does |
+| --- | --- |
+| `maps.terrain_mesh(side, height, color)` | Makes the `terrain`: `side` metres square, each corner at `height(x, y)` and coloured `color(x, y, z)`. |
+| `maps.noise(x, y, seed)`, `maps.fractal(x, y, octaves, seed)` | The game's own noise, for rolling ground like the built-in maps'. |
+| `maps.prop("car", x, y, turn=90)` | Stands one of the game's models on the ground. |
+| `maps.road(points, width, paved)` and `maps.flatten_under(terrain, points, width)` | A road, and the ground levelled under it. |
+| `maps.ground_at(x, y)` | How high the ground is there, to put a marker on it. |
+| `maps.remember_placements()` | Notes where the script put everything (see below). Call it before saving. |
+
+Running a script again puts everything back where the script has it, so anything moved by hand in the `.blend` since would be lost. Before running one again:
+
+```
+blender --background <map>.blend --python blender/placements.py
+```
+
+lists everything that was moved, turned, scaled, added or deleted by hand since the script built the file, with where from and where to, so the script's numbers can be changed to match first.
 
 ## Surf tips
 

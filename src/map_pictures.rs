@@ -13,6 +13,12 @@
 //! kept in a folder beside the settings (`map pictures`), named after a hash
 //! of the map's file, so a map exported again has its picture taken again,
 //! and a map sent by whoever hosts has one too.
+//!
+//! `--map-tour` (`take_tour`) is for whoever makes a map, an agent most of
+//! all: the same views of any map, with no code written for it. The whole
+//! of it from above, each place players come in, each flag, the hill and
+//! the finish, and the way on foot between them, with how fast the game
+//! draws from each.
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -32,7 +38,7 @@ use bevy::{
 
 use crate::{
     AppState,
-    map::BUILT_IN,
+    map::{BUILT_IN, Map, Spawn},
     world::{GameMap, MainCamera},
 };
 
@@ -44,9 +50,13 @@ impl Plugin for MapPicturesPlugin {
             .init_resource::<Shot>()
             .add_systems(Update, (keep_up, take_picture).chain().run_if(in_state(AppState::Lobby)))
             .add_systems(OnExit(AppState::Lobby), stop_shot)
-            .add_systems(Update, take_ordered_picture.run_if(resource_exists::<PictureOrder>));
+            .add_systems(Update, take_ordered_picture.run_if(resource_exists::<PictureOrder>))
+            .add_systems(Update, take_tour.run_if(resource_exists::<TourOrder>));
         if let Some(order) = app.world().resource::<crate::LaunchArgs>().map_picture.clone() {
             app.insert_resource(order);
+        }
+        if let Some(order) = app.world().resource::<crate::LaunchArgs>().map_tour.clone() {
+            app.insert_resource(order).init_resource::<Tour>();
         }
     }
 }
@@ -414,6 +424,269 @@ fn take_ordered_picture(
     shot.look(&mut commands, &time);
 }
 
+// ---------------------------------------------------------------- --map-tour
+
+/// A tour of a map (`--map-tour <dir> --map <name>`): pictures of it from
+/// every place that matters, saved into `dir` with a list of them
+/// (`tour.txt`), and the game quits.
+#[derive(Resource, Clone, Debug)]
+pub struct TourOrder {
+    pub dir: PathBuf,
+    pub map: u8,
+    pub mode: u8,
+}
+
+/// One stop of a tour: what it shows, in a word or two, and the camera.
+struct Stop {
+    name: String,
+    from: Vec3,
+    at: Vec3,
+    /// Straight down, with north (-z) at the top.
+    plan: bool,
+}
+
+#[derive(Resource, Default)]
+struct Tour {
+    stops: Option<Vec<Stop>>,
+    next: usize,
+    /// Frames drawn at this stop, and over how long.
+    frames: (u32, f32),
+    /// What `tour.txt` says of each stop, and how fast it drew.
+    lines: Vec<(String, f32)>,
+}
+
+/// A tour's pictures are this big: enough to look round in.
+const TOUR_SIZE: UVec2 = UVec2::new(1280, 720);
+/// A stop is no more looked at than this before its picture is taken.
+const TOUR_MOST_LOOKS: u32 = 6;
+/// A stop that draws slower than this share of the tour's middle rate has
+/// too much in view. (The rate is the tour's own camera's, which draws more
+/// finely than the game does and is slower for it: it tells one stop from
+/// another, and one map from another on the same machine, not what a
+/// player gets.)
+const TOUR_SLOW: f32 = 0.6;
+/// A stop this often along the way on foot from one place to the next.
+const STRIDE: f32 = 30.0;
+
+/// Where a tour of `map` stops: the whole of it from above, straight down
+/// and at a slant; each place players come in (one of each cluster of
+/// spawns) and what they see from there; each flag, the hill and the finish
+/// from the air; and along the way on foot from where the first comes in
+/// to each of them.
+fn tour_stops(map: &Map) -> Vec<Stop> {
+    use crate::map::{PLAYER_HALF, STAND_EYE, look_dir};
+    let mut stops = Vec::new();
+    let slanted = framing(map);
+    let middle = {
+        let [lo, hi] = map.bounds;
+        let flat = (lo + hi) / 2.0;
+        Vec3::new(flat.x, map.ground(flat.x, flat.y).unwrap_or(slanted.translation.y.min(0.0)), flat.y)
+    };
+    // Straight down on the middle, from as high as all of it fits.
+    let [lo, hi] = map.bounds;
+    let half = ((hi.x - lo.x) / 2.0 / (SIZE.x as f32 / SIZE.y as f32)).max((hi.y - lo.y) / 2.0) + 14.0;
+    let above = middle + Vec3::Y * (half / HALF_FOV.tan()).max(20.0);
+    stops.push(Stop { name: "above".into(), from: above, at: middle, plan: true });
+    stops.push(Stop { name: "overview".into(), from: slanted.translation, at: slanted.translation + slanted.forward() * 10.0, plan: false });
+
+    let eye = |spawn: &Spawn| spawn.pos + Vec3::Y * (STAND_EYE - PLAYER_HALF.y);
+    let look = |stops: &mut Vec<Stop>, name: String, spawn: &Spawn| {
+        stops.push(Stop { name, from: eye(spawn), at: eye(spawn) + look_dir(spawn.yaw, -0.03) * 10.0, plan: false });
+    };
+    // From the air, out from the middle and a little round: looking in at
+    // a place with the map behind it.
+    let over = |place: Vec3, back: f32, up: f32| {
+        let out = (place - middle).with_y(0.0).normalize_or(Vec3::Z);
+        place + (out + Vec3::new(out.z, 0.0, -out.x) * 0.5) * back + Vec3::Y * up
+    };
+    // Where anybody comes in: one of each cluster of spawns.
+    let mut seen: Vec<Vec3> = Vec::new();
+    let based: Vec<&Spawn> = map.bases.iter().flatten().collect();
+    for spawn in map.spawns.iter().filter(|spawn| !based.iter().any(|other| other.pos == spawn.pos)) {
+        if map.flags.iter().any(|flag| flag.spawns.iter().any(|other| other.pos == spawn.pos)) || seen.iter().any(|other| other.distance(spawn.pos) < 12.0) {
+            continue;
+        }
+        seen.push(spawn.pos);
+        look(&mut stops, format!("spawn {}", seen.len()), spawn);
+    }
+    for (role, spawn) in &map.posts {
+        look(&mut stops, format!("spawn {role}"), spawn);
+    }
+    for (team, base) in map.bases.iter().enumerate().filter(|(_, base)| !base.is_empty()) {
+        let name = ["blue", "red"][team];
+        let yard = base.iter().map(|spawn| spawn.pos).sum::<Vec3>() / base.len() as f32;
+        stops.push(Stop { name: format!("base {name} from the air"), from: over(yard, 34.0, 26.0), at: yard, plan: false });
+        look(&mut stops, format!("base {name} first spawn"), &base[0]);
+        look(&mut stops, format!("base {name} last spawn"), &base[base.len() - 1]);
+    }
+    for flag in &map.flags {
+        stops.push(Stop { name: format!("flag {} from the air", flag.name), from: over(flag.pos, 42.0, 26.0), at: flag.pos, plan: false });
+        if let Some(spawn) = flag.spawns.first() {
+            look(&mut stops, format!("flag {} first spawn", flag.name), spawn);
+        }
+    }
+    let hill = (map.hill != Vec3::ZERO && !map.flags.iter().any(|flag| flag.pos.distance(map.hill) < 5.0)).then_some(map.hill);
+    if let Some(hill) = hill {
+        stops.push(Stop { name: "hill from the air".into(), from: over(hill, 30.0, 20.0), at: hill, plan: false });
+    }
+    let finish = map.zone(crate::custom::FINISH_ZONE).map(|zone| zone.center).or(map.course.as_ref().map(|course| course.finish.center));
+    if let Some(finish) = finish {
+        stops.push(Stop { name: "finish from the air".into(), from: over(finish, 30.0, 20.0), at: finish, plan: false });
+    }
+    if let Some(course) = &map.course {
+        for (index, (gate, _)) in course.gates.iter().enumerate() {
+            stops.push(Stop { name: format!("checkpoint {} from the air", index + 1), from: over(gate.center, 40.0, 24.0), at: gate.center, plan: false });
+        }
+        return stops;
+    }
+
+    // The way on foot from where the first comes in to each of those, a
+    // stop every so far, looking where the way goes.
+    let start = map.bases[0].first().or(map.spawns.first()).map(|spawn| spawn.pos - Vec3::Y * PLAYER_HALF.y);
+    let mut goals: Vec<(String, Vec3)> = map.flags.iter().map(|flag| (format!("flag {}", flag.name), flag.spawns.first().map_or(flag.pos, |spawn| spawn.pos - Vec3::Y * PLAYER_HALF.y))).collect();
+    goals.extend(hill.map(|hill| ("the hill".to_string(), hill)));
+    goals.extend(finish.map(|finish| ("the finish".to_string(), finish)));
+    if let Some(spawn) = map.bases[1].first() {
+        goals.push(("base red".to_string(), spawn.pos - Vec3::Y * PLAYER_HALF.y));
+    }
+    let Some(mut from) = start else { return stops };
+    if goals.is_empty() {
+        return stops;
+    }
+    let nav = crate::nav::NavGrid::new(map);
+    // Feet on whatever is under a point of the way.
+    let floor = |at: Vec3| {
+        let top = at + Vec3::Y * 2.0;
+        top - Vec3::Y * map.raycast(top, Vec3::NEG_Y, 8.0).unwrap_or(2.0)
+    };
+    for (name, goal) in goals {
+        let Some(way) = nav.path(map, from, goal) else {
+            stops.push(Stop { name: format!("NO WAY ON FOOT to {name}"), from: over(goal, 30.0, 20.0), at: goal, plan: false });
+            continue;
+        };
+        let mut line = vec![from];
+        line.extend(way);
+        let mut walked = STRIDE / 2.0;
+        let mut count = 0;
+        for pair in line.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let length = (b - a).with_y(0.0).length();
+            // Not right at its end: there is a view of that already.
+            while walked < length && (b != goal || length - walked > 6.0) {
+                let feet = floor(a.lerp(b, walked / length));
+                let ahead = floor(b);
+                let towards = (ahead - feet).with_y(0.0).normalize_or(Vec3::Z);
+                count += 1;
+                stops.push(Stop {
+                    name: format!("way to {name} {count}"),
+                    from: feet + Vec3::Y * STAND_EYE,
+                    at: feet + Vec3::Y * (STAND_EYE - 0.3) + towards * 10.0,
+                    plan: false,
+                });
+                walked += STRIDE;
+            }
+            walked -= length;
+        }
+        from = goal;
+    }
+    stops
+}
+
+fn take_tour(
+    mut commands: Commands,
+    time: Res<Time>,
+    order: Res<TourOrder>,
+    mut tour: ResMut<Tour>,
+    mut map: ResMut<GameMap>,
+    mut shot: ResMut<Shot>,
+    mut images: ResMut<Assets<Image>>,
+    // The main camera's fog and mist, for the tour's camera to have too. It
+    // draws nothing meanwhile, so the frame rate is the tour's view's.
+    main: Single<(Option<&DistanceFog>, Has<bevy::light::VolumetricFog>, &mut Camera), With<MainCamera>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let (fog, volumetric, mut main_camera) = main.into_inner();
+    if map.0.id != order.map || tour.stops.is_none() {
+        if map.0.id != order.map {
+            map.0 = Map::for_game(order.map, order.mode);
+        }
+        tour.stops = Some(tour_stops(&map.0));
+        shot.shown_for = 0.0;
+        if let Err(err) = std::fs::create_dir_all(&order.dir) {
+            eprintln!("[map-tour] error: {}: {err}", order.dir.display());
+            exit.write(AppExit::error());
+        }
+        return;
+    }
+    shot.shown_for += time.delta_secs();
+    let count = tour.stops.as_ref().map_or(0, Vec::len);
+    if tour.next >= count {
+        let name = crate::map::name(order.map);
+        let solids = map.0.ramps.len() + map.0.blocks.len();
+        let mut rates: Vec<f32> = tour.lines.iter().map(|(_, rate)| *rate).collect();
+        rates.sort_by(f32::total_cmp);
+        let middle = rates.get(rates.len() / 2).copied().unwrap_or(0.0);
+        let slow: Vec<&str> = tour.lines.iter().filter(|(_, rate)| *rate < middle * TOUR_SLOW).map(|(line, _)| line.split(':').next().unwrap_or(line)).collect();
+        let mut text = format!(
+            "{name} in {}: {count} pictures, {solids} solids, {} models, {middle:.0} frames a second at the middle stop (the tour's camera's, not a player's)\n",
+            crate::modes::name(order.mode).to_lowercase(),
+            map.0.props.len()
+        );
+        for (line, rate) in &tour.lines {
+            text += &format!("{line}{}\n", if *rate < middle * TOUR_SLOW { " SLOW" } else { "" });
+        }
+        let file = order.dir.join("tour.txt");
+        if let Err(err) = std::fs::write(&file, text) {
+            eprintln!("[map-tour] error: {}: {err}", file.display());
+        }
+        println!("[map-tour] {name}: {count} pictures in {}, {middle:.0} frames a second at the middle stop", order.dir.display());
+        if !slow.is_empty() {
+            println!("[map-tour] much slower than the rest: {}", slow.join(", "));
+        }
+        exit.write(AppExit::Success);
+        return;
+    }
+    if shot.camera.is_some() {
+        tour.frames.0 += 1;
+        tour.frames.1 += time.delta_secs();
+    }
+    if let Some(taken) = shot.taken.take() {
+        let stop = &tour.stops.as_ref().unwrap()[tour.next];
+        let file = format!("{:02} {}.jpg", tour.next + 1, stop.name);
+        // The first frames at a stop are the move's: left out.
+        let (frames, seconds) = tour.frames;
+        let rate = frames.saturating_sub(1) as f32 / seconds.max(1e-3);
+        let saved = taken.try_into_dynamic().map_err(|err| err.to_string()).and_then(|picture| {
+            let out = std::fs::File::create(order.dir.join(&file)).map_err(|err| err.to_string())?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(out), 85).encode_image(&picture.to_rgb8()).map_err(|err| err.to_string())
+        });
+        if let Err(err) = saved {
+            eprintln!("[map-tour] error: {file}: {err}");
+        }
+        let game = |v: Vec3| format!("{:.0},{:.0},{:.0}", v.x, -v.z, v.y);
+        let line = format!("{file}: {rate:.0} frames a second, from {} at {} (Blender's x,y,z)", game(stop.from), game(stop.at));
+        println!("[map-tour] {line}");
+        tour.lines.push((line, rate));
+        tour.next += 1;
+        shot.shown_for = ORDER_SETTLE;
+        return;
+    }
+    if shot.camera.is_none() {
+        // The first waits for the map to be built and its textures to be in.
+        if shot.shown_for >= ORDER_SETTLE {
+            main_camera.is_active = false;
+            let stop = &tour.stops.as_ref().unwrap()[tour.next];
+            let up = if stop.plan { Vec3::NEG_Z } else { Vec3::Y };
+            let from = Transform::from_translation(stop.from).looking_at(stop.at, up);
+            shot.most_looks = TOUR_MOST_LOOKS;
+            shot.start(&mut commands, &mut images, (fog, volumetric), TOUR_SIZE, from, crate::player::BASE_FOV, 0.0);
+            tour.frames = (0, 0.0);
+        }
+        return;
+    }
+    shot.look(&mut commands, &time);
+}
+
 /// Shrinks the picture to `SIZE`, each pixel the mean of the ones it covers,
 /// and saves it: a JPEG of good quality, or a PNG.
 fn save_order(taken: Image, file: &std::path::Path) -> Result<(), String> {
@@ -456,12 +729,21 @@ const FILL: f32 = 0.92;
 /// Where a picture of `map` is taken from: looking down at it at a slant,
 /// across its length (so a long map lies along the picture), as close as all
 /// of what can be seen of it fits, and with it in the middle.
-fn framing(map: &crate::map::Map) -> Transform {
+fn framing(map: &Map) -> Transform {
     let mut points: Vec<Vec3> = map.ramps.iter().filter(|ramp| ramp.visible).flat_map(|ramp| ramp.corners.iter().copied()).collect();
     for block in map.blocks.iter().filter(|block| block.visible) {
         for i in 0..8 {
             points.push(Vec3::select(BVec3::new(i & 1 != 0, i & 2 != 0, i & 4 != 0), block.max, block.min));
         }
+    }
+    // A map with ground: the part of it that is played in, and what stands there.
+    if let Some(terrain) = &map.terrain {
+        let [lo, hi] = map.bounds;
+        for (x, z) in [(lo.x, lo.y), (hi.x, lo.y), (lo.x, hi.y), (hi.x, hi.y), ((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0)] {
+            points.push(Vec3::new(x, terrain.height(x, z), z));
+        }
+        let inside = |pos: Vec3| pos.x >= lo.x && pos.x <= hi.x && pos.z >= lo.y && pos.z <= hi.y;
+        points.extend(map.props.iter().filter(|prop| inside(prop.pos)).map(|prop| prop.pos + Vec3::Y * 5.0));
     }
     if points.is_empty() {
         let (middle, distance, height) = map.look.orbit;

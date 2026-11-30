@@ -74,6 +74,11 @@ impl NavGrid {
         self.walkable[j * self.nx + i]
     }
 
+    /// True if there is somewhere to walk at `at` (seen from above).
+    pub fn open_at(&self, at: Vec3) -> bool {
+        self.cell(at).is_some_and(|(i, j)| self.open(i, j))
+    }
+
     /// The walkable cell nearest (i, j), looking at most `reach` cells away.
     fn nearest_open(&self, (i, j): (usize, usize), reach: usize) -> Option<(usize, usize)> {
         for r in 0..=reach as i32 {

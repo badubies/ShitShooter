@@ -147,8 +147,10 @@ pub(crate) struct Bot {
     /// and the goal it was found for.
     pub(crate) path: Vec<Vec3>,
     pub(crate) path_to: Option<Vec3>,
-    /// Seconds spent wanting to move but hardly moving.
+    /// Seconds spent wanting to move but hardly moving, and how many times
+    /// that went on so long it gave up on its way.
     pub(crate) stuck: f32,
+    pub(crate) gave_up: u32,
     /// Conquest: the flag it is going for, and seconds until it thinks again.
     pub(crate) objective: Option<usize>,
     pub(crate) rethink_in: f32,
@@ -210,6 +212,7 @@ impl Bot {
             path: Vec::new(),
             path_to: None,
             stuck: 0.0,
+            gave_up: 0,
             objective: None,
             rethink_in: 0.0,
             goal: Vec3::ZERO,
@@ -734,6 +737,7 @@ pub(crate) fn bot_move(
     bot.stuck = if moving || wanted.length() < 0.1 { 0.0 } else { bot.stuck + dt };
     if bot.stuck > 1.5 {
         bot.stuck = 0.0;
+        bot.gave_up += 1;
         if bot.path_to.is_some() {
             bot.path_to = None;
         } else {
