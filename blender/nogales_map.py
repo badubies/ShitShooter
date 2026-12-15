@@ -9,6 +9,7 @@ from mathutils import Vector
 
 ROOT = sys.argv[sys.argv.index("--") + 1]
 sys.path.insert(0, os.path.join(ROOT, "blender"))
+import nogales_entrance  # noqa: E402
 import nogales_rooms  # noqa: E402
 import shitshooter_maps as maps  # noqa: E402
 from nogales_kit import Frame, block, box, clear, material, text, turned  # noqa: E402
@@ -18,7 +19,7 @@ ORIGIN = (-65.0, 72.0)
 SIDE = 460.0
 PLAY_X, PLAY_Y = 166.0, 184.0
 STREET_WIDTH = 9.0
-STREET = [(62, 222), (42, 212), (19, 202), (-5, 195), (-23, 188), (-47, 174), (-68, 144), (-80, 106), (-92, 85),
+STREET = [(66, 218), (45, 201), (27, 193), (8, 191), (-6, 192), (-23, 188), (-47, 174), (-68, 144), (-80, 106), (-92, 85),
           (-108, 70), (-127, 39), (-133, 12), (-137, -10)]
 ROADS = {"footway": (2.4, False), "service": (3.5, True), "residential": (5.0, True), "unclassified": (5.0, True),
          "tertiary": (6.0, True), "secondary": (7.0, True), "secondary_link": (5.0, True), "primary": (8.0, True),
@@ -142,6 +143,8 @@ def site(points, center):
 SITES = [site(corners(TRACK_RECT, 16.0), TRACK_RECT.center)]
 SITES += [site(w["points"], Rect(w["points"]).center) for w in PITCHES if w["sport"] == "soccer"]
 SITES += [site(corners(r, 5.0), r.center) for r in [*COURTS, CENTRE, POOL, GYM]]
+ENTRANCE_AT = STREET_AT[1]
+SITES.append(site([(ENTRANCE_AT[0] + a, ENTRANCE_AT[1] + b) for a, b in ((-18, -18), (18, -18), (18, 18), (-18, 18), (-18, -18))], ENTRANCE_AT))
 
 
 def height(x, y):
@@ -156,6 +159,8 @@ def height(x, y):
 def ground_color(p):
     if line_distance(p, STREET_AT) < STREET_WIDTH / 2 + 3.0:
         return (0.66, 0.64, 0.60)
+    if math.dist(p, local([(-2, 148)])[0]) < 34.0 or math.dist(p, ENTRANCE_AT) < 24.0:
+        return (0.66, 0.55, 0.40)
     if line_distance(p, TRACK["points"]) < 5.0:
         return (0.68, 0.26, 0.17)
     for way in PITCHES:
@@ -218,30 +223,10 @@ def along_street(distance):
     return None
 
 
-def gate_house(point, way_in):
-    side = (-way_in[1], way_in[0])
-    center = (point[0] + side[0] * 15.5 + way_in[0] * 3, point[1] + side[1] * 15.5 + way_in[1] * 3)
-    booth = Frame(center, math.atan2(side[1], side[0]), height(*center))
-    booth.slab(0, 0, (5.0, 5.0), 0.1, CONCRETE)
-    booth.shell((5.0, 5.0), 3.2, WALL, ([(2.5, 2.4, 1.1, 2.4)], [(2.5, 2.4, 1.1, 2.4)], [(2.5, 1.8, 0, 2.6)], [(2.5, 1.8, 0, 2.6)]))
-    booth.box(0, 0, (6.0, 6.0), 3.2, 3.5, TRIM, False)
-
-
-def arch():
-    point, way_in = along_street(math.dist(STREET_AT[0], STREET_AT[1]) + 30.0)
-    across = (way_in[1], -way_in[0])
-    angle = math.atan2(across[1], across[0])
-    floor = height(*point)
-    for sign in (-1, 1):
-        pillar = (point[0] + across[0] * sign * 11.5, point[1] + across[1] * sign * 11.5)
-        box(pillar, (2.0, 2.0), angle, floor - 1.0, floor + 9.2, TRIM)
-        box(pillar, (2.6, 2.6), angle, floor + 9.2, floor + 9.6, WALL)
-    box(point, (21.0, 0.8), angle, floor + 4.8, floor + 8.6, WALL, False)
-    for out, right in ((-1, across), (1, (-across[0], -across[1]))):
-        face = (way_in[0] * out * 0.5, way_in[1] * out * 0.5)
-        text("UNIDAD DEPORTIVA", point, right, face, floor + 6.8, 0.2, TRIM)
-        text("NOGALES SONORA", point, right, face, floor + 5.1, 0.2, TRIM)
-    gate_house(point, way_in)
+def entrance_frame():
+    point, way_in = STREET_AT[1], Vector(STREET_AT[2]) - Vector(STREET_AT[1])
+    way_in.normalize()
+    return Frame(point, math.atan2(-way_in.x, way_in.y), height(*point))
 
 
 def street_side():
@@ -612,7 +597,7 @@ def main():
     maps.terrain_mesh(SIDE, height, color)
     paths()
     level_floors()
-    arch()
+    nogales_entrance.build(entrance_frame())
     rooms()
     outdoor_courts()
     grandstand()

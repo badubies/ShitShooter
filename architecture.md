@@ -12,6 +12,7 @@ Modes: conquest (flags A to E), king of the hill, free for all, team deathmatch,
 | `blender/nogales_geo.py` | Downloads OpenStreetMap features and elevation into `nogales_data.json`. Needs Pillow. |
 | `blender/nogales_data.json` | The downloaded data, in real metres from the park centre. |
 | `blender/nogales_map.py` | The layout: ground, street, entrance arch, courts, track, fences, spawns. Builds and exports. |
+| `blender/nogales_entrance.py` | The entrance: pergola sign, gabion wall, runner statue, white gatehouse, street corner. |
 | `blender/nogales_rooms.py` | Interiors: gym "Sangre Molina", sports centre, pool. |
 | `blender/nogales_kit.py` | Walls with openings, stairs, block letters. |
 | `assets/maps/Unidad Deportiva Nogales.json` / `.jpg` | The map and its lobby picture. |
@@ -35,7 +36,7 @@ Simplifications:
 - Scale is 1:1. The play area is 332 m by 368 m around the main street.
 - Fields, courts, track, streets and building footprints are from OpenStreetMap.
 - The street is the drive seen in aerial imagery (Esri World Imagery, looked at, not copied): in from the north by the pool, down to the parking lot.
-- Open: where the public entrance is. No street-level picture was found.
+- The entrance is from two Google Street View pictures supplied for the map (looked at, not copied). It is placed at the north end of the drive, on the road beside the highway. That place comes from the layout match; the gabion wall itself is not clear from above.
 - From aerial imagery: the white domed hall, the curved baseball grandstand, the tennis courts, the parking lot, the American football field.
-- Invented for play: all interiors, the arch, its sign and colours, stands, goals, hoops, cover, trees.
+- Invented for play: all interiors, stands, goals, hoops, cover, trees.
 - The far fields have backstops, outfield fences, foul poles, dugouts and goals, but no detail.
