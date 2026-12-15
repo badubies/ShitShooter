@@ -122,7 +122,7 @@ def burnt_car(spot, floor, yaw):
     car(spot, floor, yaw, rng.choice((0.0, 0.0, math.pi, math.pi / 2)), rng.choice((SOOT, RUSTY)))
 
 
-def scatter(places, height, allowed, step=15.0, room=6.0):
+def scatter(places, height, allowed, step=17.0, room=7.0):
     kinds = (sandbags, broken_wall, barrier, burnt_car, sandbags, broken_wall)
     x0, y0, x1, y1 = places
     made = 0

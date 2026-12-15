@@ -1,7 +1,7 @@
 import math
 import random
 
-from nogales_kit import Frame, block, material, rbox, text
+from nogales_kit import Frame, material, rbox, text
 
 WHITE = material("white plaster", (0.93, 0.93, 0.91))
 RED = material("stand red paint", (0.78, 0.09, 0.10))
@@ -138,26 +138,6 @@ def fast_pitch(frame, size):
     frame.box(u, 0, (0.6, v * 1.6), -0.5, 3.2, WHITE)
     frame.box(u, 0, (0.7, 4.0), 0.0, 2.2, ORANGE, False)
     frame.steps(0, v + 1.2, 3, 16.0, CONCRETE, (0, 1))
-
-
-def painted_court(frame, size):
-    faded = [material(f"faded court paint {k}", rgb) for k, rgb in
-             enumerate(((0.40, 0.56, 0.46), (0.72, 0.46, 0.30), (0.36, 0.46, 0.62)))]
-    for du, dv, width, depth, pick in ((0, 0, 30.0, 17.0, 0), (-12.0, 0, 6.0, 6.0, 1), (12.0, 0, 6.0, 6.0, 1), (0, 0, 7.0, 7.0, 2)):
-        frame.box(du, dv, (width, depth), 0.0, 0.085 + pick * 0.004, faded[pick], False)
-    for u in (-18.0, 18.0):
-        for k in range(8):
-            frame.box(u + math.copysign(k * k * 0.04, -u), 0, (0.28, 0.28), k * 0.4, k * 0.4 + 0.45, BLUE, k < 3)
-    for k in range(int(size[0])):
-        u = -size[0] / 2 + k + 0.5
-        frame.box(u, -size[1] / 2, (0.18, 0.12), 0.0, 1.5, WHITE, False)
-        frame.box(u, -size[1] / 2, (1.0, 0.2), 0.0, 0.35 + 0.15 * abs(math.sin(k * 0.8)), GREEN, False)
-    block(frame.at(0, -size[1] / 2), (size[0], 0.2), frame.angle)
-    for u in (-10.0, -2.0, 8.0):
-        picnic(frame, u, size[1] / 2 + 3.0)
-        palm(frame.at(u + 4.0, size[1] / 2 + 4.0), frame.floor)
-    for u, v in ((19.0, 9.0), (-19.0, -8.0)):
-        rbox((*frame.at(u, v), frame.floor + 0.6), (2.2, 1.7, 1.4), 0.7, 0.2, 0.15, ROCK, True)
 
 
 def bin_and_lamp(spot, floor):

@@ -15,6 +15,7 @@ import nogales_freeway  # noqa: E402
 import nogales_places as places  # noqa: E402
 import nogales_war as war  # noqa: E402
 import nogales_rooms  # noqa: E402
+import nogales_sites as sites  # noqa: E402
 import shitshooter_maps as maps  # noqa: E402
 from nogales_kit import Frame, block, box, clear, material, text, turned  # noqa: E402
 
@@ -165,6 +166,8 @@ def earth_color(p):
         return (0.66, 0.55, 0.40)
     if math.dist(p, local([(152, 72)])[0]) < 46.0 or math.dist(p, local([(128, 140)])[0]) < 26.0:
         return (0.66, 0.30, 0.18)
+    if inside(p, zone(PLAZA_AT, PLAZA_SIZE, 0.0)):
+        return (0.66, 0.66, 0.62)
     for way in of("leisure", "playground"):
         if inside(p, way["points"]):
             return (0.72, 0.61, 0.38)
@@ -292,12 +295,6 @@ def tennis(rect):
 def outdoor_courts():
     tennis(COURTS[0])
     tennis(COURTS[2])
-    court = frame(COURTS[1])
-    court.slab(0, 0, (COURTS[1].size[0], COURTS[1].size[1]), 0.08, CONCRETE)
-    court_lines(court, 0)
-    for sign in (-1, 1):
-        hoop(court, 0, sign)
-    court.steps(0, COURTS[1].size[1] / 2 - 4.0, 4, 20.0, CONCRETE, (0, 1))
 
 
 def parked_cars():
@@ -455,6 +452,9 @@ def freeway_distance(p):
     return abs((p[0] - foot[0]) * -along[1] + (p[1] - foot[1]) * along[0])
 
 
+ARENA_AT = (-4, -160)
+
+
 def fence_run(a, b):
     length = math.dist(a, b)
     angle = math.atan2(b[1] - a[1], b[0] - a[0])
@@ -462,7 +462,7 @@ def fence_run(a, b):
     for k in range(count):
         t = (k + 0.5) / count
         middle = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-        if k % 6 == 5 or max(abs(middle[0]), abs(middle[1])) > SIDE / 2 - 3 or line_distance(middle, STREET_AT) < 12.0:
+        if k % 6 == 5 or max(abs(middle[0]), abs(middle[1])) > SIDE / 2 - 3 or line_distance(middle, STREET_AT) < 12.0 or math.dist(middle, local([ARENA_AT])[0]) < 18.0:
             continue
         ground = height(*middle)
         box(middle, (length / count, 0.3), angle, ground - 0.8, ground + 2.2, FENCE)
@@ -499,6 +499,8 @@ def open_for_cover(p):
     if not inside(p, OUTLINE) or line_distance(p, STREET_AT) < STREET_WIDTH / 2 + 2.0:
         return False
     if any(inside(p, corners(r, 3.0)) for r in (GYM, CENTRE, POOL)):
+        return False
+    if inside(p, zone(PLAZA_AT, PLAZA_SIZE, 4.0)) or inside(p, zone(PLAY_AT, PLAY_SIZE, 0.0)):
         return False
     if any(math.dist(p, spot) < 8.0 for _, spot in flag_places()):
         return False
@@ -537,6 +539,40 @@ def cover_gaps():
     print(f"Exported open ground farther than 9 m from cover: {100 * far / len(samples):.1f}%")
 
 
+PLAZA_AT, PLAZA_SIZE = (-104, 122), (40.0, 42.0)
+PLAY_AT, PLAY_SIZE = (-79, 182), (52.0, 56.0)
+
+
+def zone(at, size, margin=2.0):
+    center = local([at])[0]
+    u, v = size[0] / 2 + margin, size[1] / 2 + margin
+    ring_ = [turned(a, b, math.radians(-28.0)) for a, b in ((-u, -v), (u, -v), (u, v), (-u, v), (-u, -v))]
+    return [(center[0] + x, center[1] + y) for x, y in ring_]
+
+
+def off_the_drive(p):
+    return line_distance(p, STREET_AT) > STREET_WIDTH / 2 + 2.0
+
+
+def real_sites():
+    plaza = local([PLAZA_AT])[0]
+    sites.plaza(Frame(plaza, math.radians(-28.0), height(*plaza)), PLAZA_SIZE)
+    play = local([PLAY_AT])[0]
+    sites.playground(Frame(play, math.radians(-28.0), height(*play)))
+    sites.offices(lambda spot: local([spot])[0], height)
+    for spot, build in ((ARENA_AT, sites.arena), ((56, 30), sites.fountain)):
+        here = local([spot])[0]
+        build(here, height(*here))
+
+
+def groves():
+    for area, count in (((-40, 90, 30, 185), 45), ((0, -20, 60, 70), 25), ((-95, -150, -40, -112), 22),
+                        ((10, -110, 40, -40), 14), ((-240, 60, -170, 110), 14), ((20, 130, 75, 185), 10)):
+        x0, y0 = local([area[:2]])[0]
+        x1, y1 = local([area[2:]])[0]
+        sites.grove((x0, y0, x1, y1), count, off_the_drive, height)
+
+
 def landmarks():
     hall, dome = frame(GYM), frame(CENTRE)
     places.mural(hall, GYM.size[1] / 2 + 0.34, -36.0, 36.0, 0.3, 4.2, ((-8.5, 2.2), (9.0, 2.2), (32.0, 2.2)))
@@ -550,7 +586,7 @@ def landmarks():
     places.grandstand_wall(track, -(TRACK_RECT.size[1] / 2 + 7.0) - 7.3)
     pitch = Rect(BY_ID[TURF_PITCH]["points"])
     places.fast_pitch(frame(pitch), pitch.size)
-    places.painted_court(frame(COURTS[1]), COURTS[1].size)
+    real_sites()
     places.drive_edges(STREET_AT, height, STREET_WIDTH / 2 + 0.4)
     for u in (-30.0, -14.0, 2.0, 18.0):
         for v in (-16.0, 16.0):
@@ -731,6 +767,7 @@ def main():
         fence_run(a, b)
     neighbours()
     landmarks()
+    groves()
     war_zone()
     street_side()
     trees()
