@@ -13,6 +13,8 @@ Modes: conquest (flags A to E), king of the hill, free for all, team deathmatch,
 | `blender/nogales_data.json` | The downloaded data, in real metres from the park centre. |
 | `blender/nogales_map.py` | The layout: ground, street, entrance arch, courts, track, fences, spawns. Builds and exports. |
 | `blender/nogales_entrance.py` | The entrance: pergola sign, gabion wall, runner statue, white gatehouse, street corner. |
+| `blender/nogales_freeway.py` | The elevated freeway (Blvr. Luis Donaldo Colosio), car park, mural walkway, outside street. |
+| `blender/nogales_fields.py` | Baseball and softball fields: poles, bleachers, pipe gates, windscreen, eucalyptus. |
 | `blender/nogales_rooms.py` | Interiors: gym "Sangre Molina", sports centre, pool. |
 | `blender/nogales_kit.py` | Walls with openings, stairs, block letters. |
 | `assets/maps/Unidad Deportiva Nogales.json` / `.jpg` | The map and its lobby picture. |
@@ -37,6 +39,9 @@ Simplifications:
 - Fields, courts, track, streets and building footprints are from OpenStreetMap.
 - The street is the drive seen in aerial imagery (Esri World Imagery, looked at, not copied): in from the north by the pool, down to the parking lot.
 - The entrance is from two Google Street View pictures supplied for the map (looked at, not copied). It is placed at the north end of the drive, on the road beside the highway. That place comes from the layout match; the gabion wall itself is not clear from above.
+- Team 1 starts at the entrance, team 2 at the main baseball field. Flags A to E lie along the main street.
+- The dome is the Gimnasio Municipal (map labels supplied for the map).
+- The mural panels, rings and figures are simple shapes, not copies.
 - From aerial imagery: the white domed hall, the curved baseball grandstand, the tennis courts, the parking lot, the American football field.
 - Invented for play: all interiors, stands, goals, hoops, cover, trees.
 - The far fields have backstops, outfield fences, foul poles, dugouts and goals, but no detail.

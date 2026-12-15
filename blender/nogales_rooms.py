@@ -16,7 +16,6 @@ LOCKER = material("locker metal", (0.20, 0.38, 0.34))
 WATER = material("water paint", (0.20, 0.52, 0.74))
 DOME = material("dome paint", (0.93, 0.94, 0.95))
 GYM_ROOF = material("gym roof corrugated", (0.36, 0.48, 0.55))
-MAT = material("mat paint", (0.16, 0.22, 0.45))
 
 
 def lamp(frame, u, v, high, watts, reach=28.0):
@@ -115,30 +114,23 @@ def gym(hall, size):
         lamp(hall, u, 0.0, 3.1, 900.0, 12.0)
 
 
-def centre_room(hall, su, sv):
-    u, v = su * 12.0, sv * 11.0
-    if su < 0 and sv < 0:
-        hall.box(u, v, (8.0, 8.0), 0.0, 0.45, MAT)
-        for du, dv in ((-3.8, -3.8), (3.8, -3.8), (3.8, 3.8), (-3.8, 3.8)):
-            hall.box(u + du, v + dv, (0.3, 0.3), 0.45, 1.7, TRIM)
-        return
-    for k in range(-1, 2):
-        hall.box(u + k * 5.0, v + sv * 3.0, (2.2, 1.0), 0.0, 1.1, WOOD if su > 0 else LOCKER)
-        hall.box(u + k * 5.0, v - sv * 3.0, (1.4, 1.4), 0.0, 1.4 if k else 2.3, CONCRETE)
-
-
 def centre(hall, size):
     u, v = size[0] / 2, size[1] / 2
-    hall.slab(0, 0, size, 0.1, CONCRETE)
+    hall.slab(0, 0, size, 0.1, WOOD)
     door = [(u, 5.0, 0, 3.2)]
     windows = [(u - 12.0, 3.0, 1.2, 2.8), (u + 12.0, 3.0, 1.2, 2.8)]
     hall.shell(size, 5.0, WALL, ([windows[0], *door, windows[1]], [(v - 11.0, 3.0, 0, 3.0), (v + 11.0, 3.0, 0, 3.0)]) * 2)
-    for su in (-1, 1):
-        hall.wall((su * 3.5, -v), (su * 3.5, v), 5.0, WALL, [(v - 11.0, 3.0, 0, 3.0), (v + 11.0, 3.0, 0, 3.0)], 0.4, 0.0)
-        hall.wall((su * 3.5, 0.0), (su * u, 0.0), 5.0, WALL, [((u - 3.5) / 2, 2.6, 0, 2.8)], 0.4, 0.0)
-        for sv in (-1, 1):
-            centre_room(hall, su, sv)
-            lamp(hall, su * 12.0, sv * 11.0, 4.3, 1500.0, 16.0)
+    court(sub(hall, 0.0, -math.pi / 2), 0.0)
+    for sign in (-1, 1):
+        for along in (-11.0, 11.0):
+            hall.steps(along, sign * 11.0, 4, 13.0, CONCRETE, (0, sign))
+        hall.wall((sign * 17.0, -v), (sign * 17.0, v), 3.2, WALL, [(v - 11.0, 3.0, 0, 2.8), (v + 11.0, 3.0, 0, 2.8)], 0.4, 0.0)
+    for su in (-10.0, 10.0):
+        lamp(hall, su, 0.0, 6.0, 4000.0)
+    hall.box(0, -v - 0.3, (26.0, 0.2), 3.4, 4.9, WALL, False)
+    right = (math.cos(hall.angle), math.sin(hall.angle))
+    out = (math.sin(hall.angle) * 0.25, -math.cos(hall.angle) * 0.25)
+    text("GIMNASIO MUNICIPAL", hall.at(0, -v - 0.3), right, out, hall.floor + 3.55, 0.17, TRIM)
     vault(hall, (size[0] + 1.0, size[1] + 1.0), 5.0, 7.0, DOME)
 
 

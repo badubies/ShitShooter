@@ -10,20 +10,21 @@ from mathutils import Vector
 ROOT = sys.argv[sys.argv.index("--") + 1]
 sys.path.insert(0, os.path.join(ROOT, "blender"))
 import nogales_entrance  # noqa: E402
+import nogales_fields  # noqa: E402
+import nogales_freeway  # noqa: E402
 import nogales_rooms  # noqa: E402
 import shitshooter_maps as maps  # noqa: E402
 from nogales_kit import Frame, block, box, clear, material, text, turned  # noqa: E402
 
 NAME = "Unidad Deportiva Nogales"
-ORIGIN = (-65.0, 72.0)
+ORIGIN = (-65.0, 40.0)
 SIDE = 460.0
-PLAY_X, PLAY_Y = 166.0, 184.0
+PLAY_X, PLAY_Y = 176.0, 222.0
 STREET_WIDTH = 9.0
 STREET = [(66, 218), (45, 201), (27, 193), (8, 191), (-6, 192), (-23, 188), (-47, 174), (-68, 144), (-80, 106), (-92, 85),
           (-108, 70), (-127, 39), (-133, 12), (-137, -10)]
 ROADS = {"footway": (2.4, False), "service": (3.5, True), "residential": (5.0, True), "unclassified": (5.0, True),
-         "tertiary": (6.0, True), "secondary": (7.0, True), "secondary_link": (5.0, True), "primary": (8.0, True),
-         "primary_link": (5.0, True)}
+         "tertiary": (6.0, True), "secondary": (7.0, True), "secondary_link": (5.0, True), }
 
 rng = random.Random(7)
 
@@ -102,6 +103,7 @@ TRACK_RECT = Rect(TRACK["points"])
 COURTS = [Rect(BY_ID[i]["points"]) for i in (477968359, 1573505334, 1573505333)]
 PITCHES = of("leisure", "pitch")
 GRIDIRON, TURF_PITCH = 477968356, 1573505332
+MAIN_FIELD = 477968353
 
 
 class LOT:
@@ -180,8 +182,11 @@ def pitch_color(p, way):
     along = turned(p[0] - rect.center[0], p[1] - rect.center[1], -rect.angle)[0]
     if way["sport"] == "soccer" or way["id"] == TURF_PITCH:
         return (0.24, 0.46, 0.16) if int(along // 9) % 2 else (0.30, 0.53, 0.20)
+    if way["id"] == MAIN_FIELD:
+        corner = home_plate(way["points"])[0]
+        return (0.66, 0.50, 0.33) if math.dist(p, corner) < 32.0 else (0.22, 0.44, 0.24)
     if way["sport"] == "baseball":
-        return (0.33, 0.48, 0.19) if math.dist(p, rect.center) < rect.size[0] * 0.33 else (0.62, 0.43, 0.26)
+        return (0.68, 0.53, 0.36)
     return (0.52, 0.50, 0.46)
 
 
@@ -424,6 +429,21 @@ def diamonds():
         for a, b in edges(way["points"]):
             if (Vector(a) - corner).length > reach * 0.6 and (Vector(b) - corner).length > reach * 0.6:
                 panels(a, b, 2.4, FENCE)
+        diamond = nogales_fields.Diamond(corner, first, second, height)
+        build = nogales_fields.main_field if way["id"] == MAIN_FIELD else nogales_fields.dirt_field
+        build(diamond, reach)
+
+
+def freeway():
+    foot = local([(69.0, 227.0)])[0]
+    angle = math.atan2(nogales_freeway.ALONG[1], nogales_freeway.ALONG[0])
+    nogales_freeway.build(Frame(foot, angle, height(*STREET_AT[1])))
+
+
+def freeway_distance(p):
+    foot = local([(69.0, 227.0)])[0]
+    along = nogales_freeway.ALONG
+    return abs((p[0] - foot[0]) * -along[1] + (p[1] - foot[1]) * along[0])
 
 
 def fence_run(a, b):
@@ -444,7 +464,7 @@ def neighbours():
         rect = Rect(way["points"])
         x, y = rect.center
         clear_of_street = min(line_distance(p, STREET_AT) for p in way["points"]) > 14.0
-        if max(abs(x), abs(y)) < SIDE / 2 - 8 and not inside(rect.center, OUTLINE) and clear_of_street:
+        if max(abs(x), abs(y)) < SIDE / 2 - 8 and not inside(rect.center, OUTLINE) and clear_of_street and freeway_distance(rect.center) > 34.0:
             floor = min(height(*p) for p in way["points"])
             box(rect.center, rect.size, rect.angle, floor - 1.0, floor + 5.0, rng.choice((WALL, BRICK)))
 
@@ -500,6 +520,13 @@ def paths():
         maps.road(points, width, paved)
 
 
+def level_freeway(mesh):
+    floor = height(*STREET_AT[1])
+    for vertex in mesh.vertices:
+        weight = 1.0 - maps.smoothstep(25.0, 38.0, freeway_distance((vertex.co.x, vertex.co.y)))
+        vertex.co.z += (floor - vertex.co.z) * weight
+
+
 def level_floors():
     mesh = bpy.data.objects["terrain"].data
     for rect in (GYM, CENTRE, POOL):
@@ -507,6 +534,7 @@ def level_floors():
         for vertex in mesh.vertices:
             if inside((vertex.co.x, vertex.co.y), area):
                 vertex.co.z = floor
+    level_freeway(mesh)
     mesh.update()
 
 
@@ -537,8 +565,9 @@ def ring(center, inner, outer, count):
 
 
 def flag_places():
-    plaza = along_street(math.dist(STREET_AT[0], STREET_AT[1]) + 70.0)[0]
-    return (("A", plaza), ("B", COURTS[1].center), ("C", GYM.at(0, 0)), ("D", TRACK_RECT.center), ("E", CENTRE.at(0, 0)))
+    start = math.dist(STREET_AT[0], STREET_AT[1])
+    return (("A", along_street(start + 55.0)[0]), ("B", along_street(start + 140.0)[0]), ("C", GYM.at(0, 0)),
+            ("D", LOT.center), ("E", local([(-150, -48)])[0]))
 
 
 def flags():
@@ -553,12 +582,14 @@ def flags():
 
 def bases():
     entrance = along_street(math.dist(STREET_AT[0], STREET_AT[1]) + 12.0)[0]
-    far = (BY_ID[477968358]["points"][0][0] - 5.0, -88.0)
+    corner, first, second = home_plate(BY_ID[MAIN_FIELD]["points"])
+    middle = corner + (first + second).normalized() * 30.0
+    far = (middle.x, middle.y)
     for team, center in (("blue", entrance), ("red", far)):
         found = list(ring(center, 3.0, 16.0, 12))
         assert len(found) >= 8, f"{team} base has room for {len(found)} spawns"
         for x, y in found:
-            empty(f"spawn {team}", "ARROWS", x, y, turn=facing(x, y, *TRACK_RECT.center))
+            empty(f"spawn {team}", "ARROWS", x, y, turn=facing(x, y, *GYM.center))
 
 
 def day():
@@ -597,6 +628,7 @@ def main():
     maps.terrain_mesh(SIDE, height, color)
     paths()
     level_floors()
+    freeway()
     nogales_entrance.build(entrance_frame())
     rooms()
     outdoor_courts()
