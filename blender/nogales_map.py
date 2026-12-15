@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.join(ROOT, "blender"))
 import nogales_entrance  # noqa: E402
 import nogales_fields  # noqa: E402
 import nogales_freeway  # noqa: E402
+import nogales_places as places  # noqa: E402
+import nogales_war as war  # noqa: E402
 import nogales_rooms  # noqa: E402
 import shitshooter_maps as maps  # noqa: E402
 from nogales_kit import Frame, block, box, clear, material, text, turned  # noqa: E402
@@ -19,7 +21,7 @@ from nogales_kit import Frame, block, box, clear, material, text, turned  # noqa
 NAME = "Unidad Deportiva Nogales"
 ORIGIN = (-65.0, 40.0)
 SIDE = 460.0
-PLAY_X, PLAY_Y = 176.0, 222.0
+PLAY_X, PLAY_Y = 200.0, 222.0
 STREET_WIDTH = 9.0
 STREET = [(66, 218), (45, 201), (27, 193), (8, 191), (-6, 192), (-23, 188), (-47, 174), (-68, 144), (-80, 106), (-92, 85),
           (-108, 70), (-127, 39), (-133, 12), (-137, -10)]
@@ -163,6 +165,8 @@ def ground_color(p):
         return (0.66, 0.64, 0.60)
     if math.dist(p, local([(-2, 148)])[0]) < 34.0 or math.dist(p, ENTRANCE_AT) < 24.0:
         return (0.66, 0.55, 0.40)
+    if math.dist(p, local([(152, 72)])[0]) < 46.0 or math.dist(p, local([(128, 140)])[0]) < 26.0:
+        return (0.66, 0.30, 0.18)
     if line_distance(p, TRACK["points"]) < 5.0:
         return (0.68, 0.26, 0.17)
     for way in PITCHES:
@@ -205,12 +209,13 @@ BRICK = material("wall brick", (0.62, 0.32, 0.22))
 TRIM = material("trim paint", (0.45, 0.10, 0.14))
 ROOF = material("roof corrugated", (0.45, 0.50, 0.55))
 CONCRETE = material("stand concrete", (0.66, 0.66, 0.62))
-SEAT = material("seat paint", (0.14, 0.33, 0.62))
+SEAT = material("seat white paint", (0.93, 0.93, 0.92))
 METAL = material("post metal", (0.90, 0.90, 0.88))
 FENCE = material("fence metal", (0.20, 0.30, 0.26))
 COURT = material("court paint", (0.62, 0.30, 0.22))
 LINE = material("line paint", (0.95, 0.95, 0.90))
 TURF = material("turf paint", (0.22, 0.48, 0.30))
+SCREEN = material("windscreen paint", (0.10, 0.42, 0.26))
 YELLOW = material("post paint", (0.95, 0.80, 0.10))
 
 
@@ -277,7 +282,7 @@ def tennis(rect):
             court.box(du, v + dv, size, 0.0, 0.14, LINE, False)
         court.box(0, v, (0.1, 12.0), 0.0, 1.0, FENCE)
     for u in (-15.5, 15.5):
-        court.box(u, 0, (0.2, 30.0), -0.5, 3.0, FENCE)
+        court.box(u, 0, (0.2, 30.0), -0.5, 2.6, SCREEN)
 
 
 def outdoor_courts():
@@ -415,8 +420,8 @@ def foul_line(corner, along, other, reach):
     out = -(other - along * other.dot(along)).normalized()
     angle = math.atan2(along.y, along.x)
     bench = corner + along * 20.0 + out * 8.0
-    far_box(bench + out * 1.5, (12.0, 0.4), angle, -0.5, 2.4, BRICK)
-    far_box(bench, (12.0, 3.4), angle, 2.4, 2.7, ROOF)
+    far_box(bench + out * 1.5, (12.0, 0.4), angle, -0.5, 1.4, BRICK)
+    far_box(bench + out * 0.7, (10.0, 0.5), angle, -0.5, 0.45, ROOF)
 
 
 def diamonds():
@@ -486,22 +491,87 @@ def trees():
             prop(rng.choice(("oak", "pine", "pine_small", "bush")), p, rng.uniform(0, 360), 3.0)
 
 
-def cover():
-    kinds = ("sandbags", "crates", "barrier", "barrels", "container", "car")
+def open_for_cover(p):
+    if not inside(p, OUTLINE) or line_distance(p, STREET_AT) < STREET_WIDTH / 2 + 2.0:
+        return False
+    if any(inside(p, corners(r, 3.0)) for r in (GYM, CENTRE, POOL)):
+        return False
+    if any(math.dist(p, spot) < 8.0 for _, spot in flag_places()):
+        return False
+    return math.dist(p, local([HELI])[0]) > 16.0 and freeway_distance(p) > 14.0
+
+
+def war_zone():
+    spot = local([HELI])[0]
+    war.helicopter(spot, height(*spot), math.radians(35.0))
+    for crater in local(CRATERS):
+        war.crater_dirt(crater, height)
     total = sum(math.dist(a, b) for a, b in edges(STREET_AT))
-    distance, count = 45.0, 0
-    while distance < total - 10.0:
-        point, d = along_street(distance)
-        sign = 1 if count % 2 else -1
-        spot = (point[0] - d[1] * sign * 2.5, point[1] + d[0] * sign * 2.5)
-        if clear(*spot, 2.0):
-            maps.prop(("car", "car", "barrier")[count % 3], *spot, turn=90 * round(math.degrees(math.atan2(d[1], d[0])) / 90))
-            block(spot, (5.0, 5.0))
-        distance, count = distance + 19.0, count + 1
-    for k in range(260):
-        p = (rng.uniform(-PLAY_X + 8, PLAY_X - 8), rng.uniform(-PLAY_Y + 8, PLAY_Y - 8))
-        if inside(p, OUTLINE) and line_distance(p, TRACK["points"]) > 7.0:
-            prop(kinds[k % 4], p, 90 * rng.randrange(4), 7.0)
+    for count, distance in enumerate((48.0, 95.0, 150.0, 205.0, 262.0)):
+        if distance < total - 8.0:
+            point, direction = along_street(distance)
+            war.barricade(point, direction, height(*point), 1 if count % 2 else -1)
+            side = (-direction[1], direction[0])
+            wreck = (point[0] + side[0] * 2.4 + direction[0] * 14.0, point[1] + side[1] * 2.4 + direction[1] * 14.0)
+            war.burnt_car(wreck, height(*wreck), math.atan2(direction[1], direction[0]) + 0.3)
+    lot = Frame(LOT.center, LOT.angle, height(*LOT.center))
+    war.food_truck(lot.at(16.0, 6.0), lot.floor, LOT.angle)
+    for u, v, turn in ((-22.0, -7.0, 0.4), (-8.0, 8.0, 1.9), (6.0, -9.0, 0.9), (24.0, -6.0, 2.6)):
+        war.burnt_car(lot.at(u, v), lot.floor, LOT.angle + turn)
+    for spot in local([(-12, -118), (-70, -110), (-95, -55), (40, 25), (30, 130), (-170, 90)]):
+        war.fire(spot, height(*spot), 0.8)
+        war.burnt_car(spot, height(*spot), spot[0] * 0.1)
+    bounds = (-PLAY_X + 4, -PLAY_Y + 4, PLAY_X - 4, PLAY_Y - 4)
+    print("Exported cover pieces:", war.scatter(bounds, height, open_for_cover))
+    cover_gaps()
+
+
+def cover_gaps():
+    samples = [(x, y) for x in range(int(-PLAY_X) + 4, int(PLAY_X) - 4, 5) for y in range(int(-PLAY_Y) + 4, int(PLAY_Y) - 4, 5)]
+    samples = [p for p in samples if inside(p, OUTLINE)]
+    far = sum(1 for p in samples if clear(p[0], p[1], 9.0))
+    print(f"Exported open ground farther than 9 m from cover: {100 * far / len(samples):.1f}%")
+
+
+def landmarks():
+    hall, dome = frame(GYM), frame(CENTRE)
+    places.mural(hall, GYM.size[1] / 2 + 0.34, -36.0, 36.0, 0.3, 4.2, ((-8.5, 2.2), (9.0, 2.2), (32.0, 2.2)))
+    places.mural(dome, -CENTRE.size[1] / 2 - 0.34, -21.0, 21.0, 0.2, 3.1, ((0.0, 3.0), (-12.0, 1.8), (12.0, 1.8)))
+    places.braces(dome, -CENTRE.size[1] / 2 - 2.2, -21.0, -5.0, 5.0)
+    places.braces(dome, -CENTRE.size[1] / 2 - 2.2, 6.0, 20.0, 5.0)
+    for spot, turn, build in (((-150, -22), 152, places.kiosk), ((-94, 0), 62, places.office), ((122, 62), 62, places.unfinished)):
+        at = local([spot])[0]
+        build(places.frame_at(at, turn, height))
+    track = frame(TRACK_RECT)
+    places.grandstand_wall(track, -(TRACK_RECT.size[1] / 2 + 7.0) - 7.3)
+    pitch = Rect(BY_ID[TURF_PITCH]["points"])
+    places.fast_pitch(frame(pitch), pitch.size)
+    places.painted_court(frame(COURTS[1]), COURTS[1].size)
+    places.drive_edges(STREET_AT, height, STREET_WIDTH / 2 + 0.4)
+    for u in (-30.0, -14.0, 2.0, 18.0):
+        for v in (-16.0, 16.0):
+            spot = Frame(LOT.center, LOT.angle, 0.0).at(u, v)
+            if clear(*spot, 0.8):
+                places.palm(spot, height(*spot))
+    bin_spot = local([(-118, 56)])[0]
+    places.bin_and_lamp(bin_spot, height(*bin_spot))
+    for u in (-70.0, 70.0):
+        for v in (-52.0, 52.0):
+            spot = TRACK_RECT.at(u, v)
+            places.light_tower(spot, height(*spot))
+    corner, first, second = home_plate(BY_ID[MAIN_FIELD]["points"])
+    places.stadium_back(corner, first, second, height(*corner))
+
+
+def ziplines():
+    track = frame(TRACK_RECT)
+    stand = -(TRACK_RECT.size[1] / 2 + 7.0) - 8.5
+    lot = Frame(LOT.center, LOT.angle, 0.0)
+    pairs = ((track.at(-30.0, stand), track.at(-52.0, 8.0)), (lot.at(-30.0, 17.0), lot.at(26.0, -17.0)))
+    for number, ends in enumerate(pairs, start=1):
+        for suffix, (x, y) in zip(("", " to"), ends):
+            tall = 9.0 if number == 1 and not suffix else 5.0
+            empty(f"zipline {number}{suffix}", "SINGLE_ARROW", x, y, size=tall)["height"] = tall
 
 
 def side_roads():
@@ -527,6 +597,19 @@ def level_freeway(mesh):
         vertex.co.z += (floor - vertex.co.z) * weight
 
 
+CRATERS = [(-58, -44), (-30, 2), (-22, -40), (60, 70), (105, 112), (-205, -150), (-150, -120), (95, -110), (-6, 40), (-228, -88)]
+HELI = (-43.0, -20.0)
+
+
+def dig_craters(mesh):
+    spots = local(CRATERS)
+    for vertex in mesh.vertices:
+        for x, y in spots:
+            reach = math.hypot(vertex.co.x - x, vertex.co.y - y)
+            if reach < 7.0:
+                vertex.co.z += -1.5 * (1.0 - maps.smoothstep(1.0, 4.0, reach)) + 0.45 * max(0.0, 1.0 - abs(reach - 4.8) / 1.6)
+
+
 def level_floors():
     mesh = bpy.data.objects["terrain"].data
     for rect in (GYM, CENTRE, POOL):
@@ -535,6 +618,7 @@ def level_floors():
             if inside((vertex.co.x, vertex.co.y), area):
                 vertex.co.z = floor
     level_freeway(mesh)
+    dig_craters(mesh)
     mesh.update()
 
 
@@ -642,12 +726,14 @@ def main():
     for a, b in edges(OUTLINE):
         fence_run(a, b)
     neighbours()
+    landmarks()
+    war_zone()
     street_side()
-    cover()
     trees()
     bpy.context.view_layer.update()
     flags()
     bases()
+    ziplines()
     empty("hill", "SPHERE", *GYM.center, size=4.0)
     for name, (x, y) in flag_places()[1:4]:
         empty("armor", "PLAIN_AXES", x + 3.0, y + 3.0, size=0.5)

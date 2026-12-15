@@ -15,7 +15,7 @@ METAL = material("post metal", (0.90, 0.90, 0.88))
 LOCKER = material("locker metal", (0.20, 0.38, 0.34))
 WATER = material("water paint", (0.20, 0.52, 0.74))
 DOME = material("dome paint", (0.93, 0.94, 0.95))
-GYM_ROOF = material("gym roof corrugated", (0.36, 0.48, 0.55))
+GYM_ROOF = material("gym roof metal", (0.72, 0.75, 0.78))
 
 
 def lamp(frame, u, v, high, watts, reach=28.0):

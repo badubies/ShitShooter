@@ -15,6 +15,8 @@ Modes: conquest (flags A to E), king of the hill, free for all, team deathmatch,
 | `blender/nogales_entrance.py` | The entrance: pergola sign, gabion wall, runner statue, white gatehouse, street corner. |
 | `blender/nogales_freeway.py` | The elevated freeway (Blvr. Luis Donaldo Colosio), car park, mural walkway, outside street. |
 | `blender/nogales_fields.py` | Baseball and softball fields: poles, bleachers, pipe gates, windscreen, eucalyptus. |
+| `blender/nogales_places.py` | Real landmarks: murals, grandstand lettering, kiosk, office, unfinished frame, courts, fast-football pitch. |
+| `blender/nogales_war.py` | War damage and cover: helicopter wreck, craters, barricades, burnt cars, sandbags, walls, fires. |
 | `blender/nogales_rooms.py` | Interiors: gym "Sangre Molina", sports centre, pool. |
 | `blender/nogales_kit.py` | Walls with openings, stairs, block letters. |
 | `assets/maps/Unidad Deportiva Nogales.json` / `.jpg` | The map and its lobby picture. |
@@ -32,6 +34,12 @@ Play it: copy the `.json` into `%LOCALAPPDATA%\ShitShooter\maps`, then
 
 Data: map data (c) OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles, from SRTM (about 30 m detail).
 Gym name: Heroica Nogales city notice and El Imparcial.
+
+War zone:
+
+- The engine has no breakable or movable pieces. All cover is fixed. It has ziplines, fire light and smoke.
+- The build prints the share of open ground farther than 9 m from cover (2 % now).
+- About 6,000 solids. The frame rate on screen is not measured.
 
 Simplifications:
 

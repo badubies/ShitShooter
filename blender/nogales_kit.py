@@ -1,11 +1,15 @@
 import math
 
 import bpy
+from mathutils import Euler, Vector
 
 BOX_FACES = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
 FOOTPRINTS = []
 FONT = {
     "A": "01110 10001 10001 11111 10001 10001 10001",
+    "B": "11110 10001 10001 11110 10001 10001 11110",
+    "C": "01111 10000 10000 10000 10000 10000 01111",
+    "F": "11111 10000 10000 11110 10000 10000 10000",
     "D": "11110 10001 10001 10001 10001 10001 11110",
     "E": "11111 10000 10000 11110 10000 10000 11111",
     "G": "01111 10000 10000 10111 10001 10001 01110",
@@ -66,6 +70,19 @@ def solid(corners, paint):
     obj = bpy.data.objects.new("solid", mesh)
     bpy.context.scene.collection.objects.link(obj)
     return obj
+
+
+def rbox(center, size, yaw, pitch, roll, paint, blocks=True, length=None):
+    turn = Euler((roll, -pitch, yaw), "XYZ").to_matrix()
+    half = (length or size[0]) / 2, size[1] / 2, size[2] / 2
+    corners = []
+    for z in (-1, 1):
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            corners.append(tuple(Vector(center) + turn @ Vector((sx * half[0], sy * half[1], z * half[2]))))
+    made = solid(corners, paint)
+    if blocks:
+        block((center[0], center[1]), (size[0], size[1]), yaw)
+    return made
 
 
 def vault(frame, size, base, rise, paint, parts=10, thick=0.4):
