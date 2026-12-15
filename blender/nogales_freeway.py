@@ -5,7 +5,7 @@ import shitshooter_maps as maps
 from nogales_kit import block, material, solid
 
 ALONG = (0.73, -0.68)
-NORTH_END, COLUMN_END, SOUTH_END = -54.0, 36.0, 112.0
+NORTH_END, COLUMN_END, SOUTH_END = -51.0, 36.0, 112.0
 STREET_AT_V = -19.0
 
 CONCRETE = material("freeway concrete", (0.72, 0.70, 0.66))

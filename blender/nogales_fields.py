@@ -14,6 +14,9 @@ SCREEN = material("windscreen paint", (0.10, 0.42, 0.26))
 MESH = material("fence metal", (0.20, 0.30, 0.26))
 
 
+EDGE = 226.0
+
+
 class Diamond:
     def __init__(self, corner, first, second, height):
         self.corner, self.first, self.second, self.height = corner, first, second, height
@@ -26,6 +29,8 @@ class Diamond:
         return x, y
 
     def box(self, at, size, angle, low, top, paint, blocks=True):
+        if max(abs(at[0]), abs(at[1])) + max(size) / 2 > EDGE:
+            return
         floor = self.height(*at)
         corners = []
         for z in (low, top):

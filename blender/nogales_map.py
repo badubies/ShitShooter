@@ -378,7 +378,7 @@ def lanes():
 
 def goals():
     for way in of("leisure", "pitch", "soccer") + [BY_ID[TURF_PITCH]]:
-        if way["id"] == GRIDIRON:
+        if way["id"] == GRIDIRON or not all(in_ground(p) for p in way["points"]):
             continue
         rect = Rect(way["points"])
         goal = Frame(rect.center, rect.angle, height(*rect.center))
@@ -596,7 +596,13 @@ def dig_ravine(mesh):
             vertex.co.z -= 5.0 * (1.0 - maps.smoothstep(3.0, 11.0, away))
 
 
+def in_ground(spot, margin=4.0):
+    return max(abs(spot[0]), abs(spot[1])) < SIDE / 2 - margin
+
+
 def open_land(spot):
+    if not in_ground(spot):
+        return False
     if any(line_distance(spot, w["points"]) < 7.0 for w in WAYS if w["kind"] == "highway"):
         return False
     if any(inside(spot, w["points"]) for w in PITCHES):
@@ -806,7 +812,32 @@ def day():
     scene.shitshooter_fog_end = 1100.0
 
 
+def off_ground(obj):
+    edge = SIDE / 2
+    if obj.type == "CURVE":
+        points = [obj.matrix_world @ point.co.to_3d() for spline in obj.data.splines for point in spline.points]
+    elif obj.data.library is not None:
+        points = [obj.matrix_world.translation]
+    else:
+        points = [obj.matrix_world @ vertex.co for vertex in obj.data.vertices]
+    if any(max(abs(p.x), abs(p.y)) > edge + 0.01 for p in points):
+        return True
+    return obj.type == "MESH" and obj.data.library is not None and maps.ground_at(points[0].x, points[0].y) is None
+
+
+def check_bounds():
+    bpy.context.view_layer.update()
+    scene = [o for o in bpy.context.scene.objects if o.type in ("MESH", "CURVE") and o.name != "terrain"]
+    bad = [o for o in scene if off_ground(o)]
+    print(f"Exported bounds check: {len(scene)} objects, {len(bad)} off the ground")
+    for obj in bad[:12]:
+        where = obj.matrix_world.translation if obj.type == "MESH" and obj.data.library else None
+        print("Exported off ground:", obj.name, obj.data.name, where)
+    assert not bad, f"{len(bad)} objects stand outside the ground"
+
+
 def save():
+    check_bounds()
     blend = os.path.join(ROOT, "blender", "nogales.blend")
     maps.remember_placements(bpy.context.scene)
     bpy.ops.wm.save_as_mainfile(filepath=blend)

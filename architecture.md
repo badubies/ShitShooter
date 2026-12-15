@@ -28,6 +28,8 @@ Rebuild:
     python blender/nogales_geo.py
     blender --background --factory-startup --python blender/nogales_map.py -- <repo root>
 
+The build fails if any model, solid or road lies outside the 460 m ground square.
+
 Check with no window: `--bots-play 300 --map "Unidad Deportiva Nogales" --mode conquest`.
 `--map-tour` and `--map-picture` open a game window: ask first.
 
