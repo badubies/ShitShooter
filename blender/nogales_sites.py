@@ -63,9 +63,9 @@ def roof_way(frame, size):
 
 
 def offices(at, height):
-    plan = (((10, 232), -28, (18.0, 9.0), CREAM, 3, "OFICINAS"), ((9, 212), -28, (16.0, 10.0), WHITE, 2, "ENFERMERIA"),
-            ((-14, 252), -28, (24.0, 9.0), WHITE, 4, ""), ((-50, 208), -28, (26.0, 7.0), CREAM, 4, "BANOS"),
-            ((2, 112), 62, (20.0, 10.0), WHITE, 3, "ALMACEN"), ((-84, 34), 62, (14.0, 8.0), WHITE, 2, ""))
+    plan = (((9, 211), -28, (18.0, 11.0), CREAM, 3, "INSTITUTO DEL DEPORTE"), ((3, 246), -28, (16.0, 9.0), WHITE, 2, "BUGAMBILIAS"),
+            ((-26, 263), -28, (22.0, 8.0), WHITE, 4, ""), ((-50, 207), -28, (26.0, 7.0), CREAM, 4, "VESTIDORES"),
+            ((2, 112), 62, (20.0, 10.0), WHITE, 3, ""), ((-84, 34), 62, (14.0, 8.0), WHITE, 2, ""))
     for k, (spot, degrees, size, paint, count, sign) in enumerate(plan):
         here = at(spot)
         frame = Frame(here, math.radians(degrees), height(*here))

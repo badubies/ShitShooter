@@ -18,6 +18,7 @@ Modes: conquest (flags A to E), king of the hill, free for all, team deathmatch,
 | `blender/nogales_places.py` | Real landmarks: murals, grandstand lettering, kiosk, office, unfinished frame, courts, fast-football pitch. |
 | `blender/nogales_war.py` | War damage and cover: helicopter wreck, craters, barricades, burnt cars, sandbags, walls, fires. |
 | `blender/nogales_sites.py` | Buildings by the pool, playground, basketball plaza, round arena, round pond, tree groves. |
+| `blender/nogales_extra.py` | Restroom block, red-roof house, coffee kiosk, field grandstands, boundary buildings, playground terraces, hill plants, tree lines. |
 | `blender/nogales_rooms.py` | Interiors: gym "Sangre Molina", sports centre, pool. |
 | `blender/nogales_kit.py` | Walls with openings, stairs, block letters. |
 | `assets/maps/Unidad Deportiva Nogales.json` / `.jpg` | The map and its lobby picture. |
@@ -40,9 +41,15 @@ War zone:
 
 - The engine has no breakable or movable pieces. All cover is fixed. It has ziplines, fire light and smoke.
 - The build prints the share of open ground farther than 9 m from cover (2 % now).
-- About 6,400 solids. The frame rate on screen is not measured.
+- About 7,400 solids and 980 models. The frame rate on screen is not measured.
 - Buildings, playground and courts are placed from aerial imagery. The room plans and the sign words are assumed.
 - Pool hours and the municipal sports institute that runs the unit: infonogales.com.
+
+From photos and from imagination:
+
+- From photos: entrance, freeway, murals, track grandstand, kiosk "El Cubano", courts, pool, baseball grandstand, unfinished frame.
+- Position and footprint from satellite pictures, look imagined: sports institute, Bugambilias, ERA Coffee, red-roof house, restroom block, field grandstands, Dulceria Cananea, OOMAPAS, ravine, round arena.
+- Invented: war damage and cover, all room plans.
 
 Simplifications:
 

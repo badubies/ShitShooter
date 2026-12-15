@@ -14,6 +14,7 @@ LINE = material("line paint", (0.95, 0.95, 0.90))
 METAL = material("post metal", (0.90, 0.90, 0.88))
 LOCKER = material("locker metal", (0.20, 0.38, 0.34))
 WATER = material("water paint", (0.20, 0.52, 0.74))
+SCUM = material("pond paint", (0.16, 0.34, 0.20))
 DOME = material("dome paint", (0.93, 0.94, 0.95))
 GYM_ROOF = material("gym roof metal", (0.72, 0.75, 0.78))
 
@@ -139,7 +140,8 @@ def pool(deck, size):
     wide, deep = size[0] - 12.0, size[1] - 10.0
     deck.slab(0, 0, size, 0.06, CONCRETE)
     deck.shell(size, 2.6, WALL, ([(u / 2, 5.0, 0, 3.0), (u * 1.5, 5.0, 0, 3.0)], [(v, 5.0, 0, 3.0)]) * 2)
-    deck.slab(0, 0, (wide, deep), 0.12, WATER)
+    deck.slab(-wide / 4, 0, (wide / 2, deep), 0.12, SCUM)
+    deck.slab(wide / 4, 0, (wide / 2, deep), 0.16, WATER)
     for k in range(1, 6):
         deck.box(0, -deep / 2 + k * deep / 6, (wide - 4.0, 0.2), 0.0, 0.14, LINE, False)
     for sign in (-1, 1):

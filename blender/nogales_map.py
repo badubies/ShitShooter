@@ -10,6 +10,7 @@ from mathutils import Vector
 ROOT = sys.argv[sys.argv.index("--") + 1]
 sys.path.insert(0, os.path.join(ROOT, "blender"))
 import nogales_entrance  # noqa: E402
+import nogales_extra as extra  # noqa: E402
 import nogales_fields  # noqa: E402
 import nogales_freeway  # noqa: E402
 import nogales_places as places  # noqa: E402
@@ -161,6 +162,10 @@ def height(x, y):
     return h
 
 
+def ravine_color(p):
+    return (0.62, 0.32, 0.20) if line_distance(p, local(RAVINE)) < 9.0 else None
+
+
 def earth_color(p):
     if math.dist(p, local([(-2, 148)])[0]) < 34.0 or math.dist(p, ENTRANCE_AT) < 24.0:
         return (0.66, 0.55, 0.40)
@@ -185,7 +190,7 @@ def ground_color(p):
     for way in PITCHES:
         if inside(p, way["points"]):
             return pitch_color(p, way)
-    return earth_color(p)
+    return ravine_color(p) or earth_color(p)
 
 
 def pitch_color(p, way):
@@ -221,6 +226,8 @@ METAL = material("post metal", (0.90, 0.90, 0.88))
 FENCE = material("fence metal", (0.20, 0.30, 0.26))
 COURT = material("court paint", (0.62, 0.30, 0.22))
 LINE = material("line paint", (0.95, 0.95, 0.90))
+BLUE_COURT = material("volley court paint", (0.16, 0.36, 0.66))
+WHITE = material("white plaster", (0.93, 0.93, 0.91))
 TURF = material("turf paint", (0.22, 0.48, 0.30))
 SCREEN = material("windscreen paint", (0.10, 0.42, 0.26))
 YELLOW = material("post paint", (0.95, 0.80, 0.10))
@@ -279,22 +286,25 @@ def hoop(court, u, sign):
     court.box(u + sign * 13.5, 0, (0.6, 0.6), 3.0, 3.1, TRIM, False)
 
 
-def tennis(rect):
+def volleyball(rect):
     court = Frame(rect.center, math.radians(62.0), height(*rect.center))
     court.slab(0, 0, (31.0, 30.0), 0.08, COURT)
-    for v in (-7.5, 7.5):
-        court.slab(0, v, (23.8, 11.0), 0.12, TURF)
-        for du, dv, size in ((0, -5.5, (23.8, 0.15)), (0, 5.5, (23.8, 0.15)), (-11.9, 0, (0.15, 11.0)),
-                             (11.9, 0, (0.15, 11.0)), (-6.4, 0, (0.15, 11.0)), (6.4, 0, (0.15, 11.0)), (0, 0, (12.8, 0.15))):
+    for v in (-7.0, 7.0):
+        court.slab(0, v, (18.0, 9.0), 0.12, BLUE_COURT)
+        for du, dv, size in ((0, -4.5, (18.0, 0.15)), (0, 4.5, (18.0, 0.15)), (-9.0, 0, (0.15, 9.0)),
+                             (9.0, 0, (0.15, 9.0)), (-3.0, 0, (0.15, 9.0)), (3.0, 0, (0.15, 9.0))):
             court.box(du, v + dv, size, 0.0, 0.14, LINE, False)
-        court.box(0, v, (0.1, 12.0), 0.0, 1.0, FENCE)
+        for side in (-5.0, 5.0):
+            court.box(0, v + side, (0.2, 0.2), 0.0, 2.5, METAL)
+        for z in (1.5, 1.85, 2.2, 2.4):
+            court.box(0, v, (0.04, 10.0), z, z + 0.05, LINE, False)
     for u in (-15.5, 15.5):
         court.box(u, 0, (0.2, 30.0), -0.5, 2.6, SCREEN)
 
 
 def outdoor_courts():
-    tennis(COURTS[0])
-    tennis(COURTS[2])
+    volleyball(COURTS[0])
+    volleyball(COURTS[2])
 
 
 def parked_cars():
@@ -539,7 +549,7 @@ def cover_gaps():
     print(f"Exported open ground farther than 9 m from cover: {100 * far / len(samples):.1f}%")
 
 
-PLAZA_AT, PLAZA_SIZE = (-104, 122), (40.0, 42.0)
+PLAZA_AT, PLAZA_SIZE = (-111, 116), (36.0, 40.0)
 PLAY_AT, PLAY_SIZE = (-79, 182), (52.0, 56.0)
 
 
@@ -554,12 +564,78 @@ def off_the_drive(p):
     return line_distance(p, STREET_AT) > STREET_WIDTH / 2 + 2.0
 
 
+RAVINE = [(38, 8), (68, -14), (104, -30), (158, -48)]
+
+
+def placed(spot, degrees):
+    here = local([spot])[0]
+    return Frame(here, math.radians(degrees), height(*here))
+
+
+def footprints():
+    extra.restroom(placed((-93, 147), 62))
+    extra.red_roof(placed((-82, 131), 62))
+    extra.coffee(placed((-113, 141), -28))
+    extra.bleacher_block(placed((-60, 262), 45))
+    extra.warehouse(placed((146, 34), -28), (26.0, 20.0), "DULCERIA CANANEA")
+    extra.warehouse(placed((58, 182), -28), (18.0, 12.0), "OOMAPAS")
+    extra.stand(placed((-233, -78), 205), 18.0, material("grandstand plaster", (0.90, 0.52, 0.16)))
+    corner, first, second = home_plate(BY_ID[MAIN_FIELD]["points"])
+    for along, other in ((first, second), (second, first)):
+        out = -(other - along * other.dot(along)).normalized()
+        here = corner + along * 34.0 + out * 8.0
+        angle = math.atan2(-out.x, out.y)
+        extra.stand(Frame((here.x, here.y), angle, height(here.x, here.y)), 26.0, WHITE)
+
+
+def dig_ravine(mesh):
+    line = local(RAVINE)
+    for vertex in mesh.vertices:
+        away = line_distance((vertex.co.x, vertex.co.y), line)
+        if away < 12.0:
+            vertex.co.z -= 5.0 * (1.0 - maps.smoothstep(3.0, 11.0, away))
+
+
+def open_land(spot):
+    if any(line_distance(spot, w["points"]) < 7.0 for w in WAYS if w["kind"] == "highway"):
+        return False
+    if any(inside(spot, w["points"]) for w in PITCHES):
+        return False
+    return freeway_distance(spot) > 26.0 and line_distance(spot, STREET_AT) > 9.0
+
+
+def wild(spot):
+    return open_land(spot) and not inside(spot, OUTLINE)
+
+
+def park_edge(spot):
+    zones = (zone(PLAZA_AT, PLAZA_SIZE, 1.0), zone(PLAY_AT, PLAY_SIZE, -6.0))
+    return open_land(spot) and not any(inside(spot, z) for z in zones) and all(math.dist(spot, at) > 7.0 for _, at in flag_places())
+
+
+def forest():
+    edge = SIDE / 2 - 5
+    print("Exported hill plants:", extra.hills((-edge, -edge, edge, edge), wild, height, 650))
+    for away in (-11.0, 11.0):
+        extra.line_of_trees(STREET_AT[2:], away, "birch", 9.0, park_edge, height)
+    for way in PITCHES:
+        extra.line_of_trees(way["points"], -5.0, "birch", 17.0, park_edge, height)
+        extra.line_of_trees(way["points"], 5.0, "oak", 21.0, park_edge, height)
+    for away in (-12.0, 12.0):
+        extra.line_of_trees(local(RAVINE), away, "oak", 5.0, open_land, height, (0.9, 1.5))
+    extra.line_of_trees(OUTLINE, 3.5, "birch", 13.0, park_edge, height)
+    extra.line_of_trees(STREET_AT[5:], 13.0, "palm", 16.0, park_edge, height)
+
+
 def real_sites():
     plaza = local([PLAZA_AT])[0]
     sites.plaza(Frame(plaza, math.radians(-28.0), height(*plaza)), PLAZA_SIZE)
     play = local([PLAY_AT])[0]
-    sites.playground(Frame(play, math.radians(-28.0), height(*play)))
+    ground = Frame(play, math.radians(-28.0), height(*play))
+    sites.playground(ground)
+    extra.terraces(ground)
     sites.offices(lambda spot: local([spot])[0], height)
+    footprints()
     for spot, build in ((ARENA_AT, sites.arena), ((56, 30), sites.fountain)):
         here = local([spot])[0]
         build(here, height(*here))
@@ -659,6 +735,7 @@ def level_floors():
                 vertex.co.z = floor
     level_freeway(mesh)
     dig_craters(mesh)
+    dig_ravine(mesh)
     mesh.update()
 
 
@@ -771,6 +848,7 @@ def main():
     war_zone()
     street_side()
     trees()
+    forest()
     bpy.context.view_layer.update()
     flags()
     bases()
