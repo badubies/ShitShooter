@@ -1,0 +1,570 @@
+import json
+import math
+import os
+import random
+import sys
+
+import bpy
+from mathutils import Vector
+
+ROOT = sys.argv[sys.argv.index("--") + 1]
+sys.path.insert(0, os.path.join(ROOT, "blender"))
+import nogales_rooms  # noqa: E402
+import shitshooter_maps as maps  # noqa: E402
+from nogales_kit import Frame, block, box, clear, material, text, turned  # noqa: E402
+
+NAME = "Unidad Deportiva Nogales"
+ORIGIN = (-65.0, 72.0)
+SIDE = 460.0
+PLAY_X, PLAY_Y = 166.0, 184.0
+STREET_WIDTH = 9.0
+STREET = [(100, 205), (83, 170), (43, 95), (30, 71), (25, 67), (19, 66), (-24, 76), (-48, 104), (-54, 118), (-69, 111),
+          (-99, 47), (-97, 32), (-98, 20), (-101, 12), (-100, 4), (-92, -1), (-86, -3)]
+ROADS = {"footway": (2.4, False), "service": (3.5, True), "residential": (5.0, True), "unclassified": (5.0, True),
+         "tertiary": (6.0, True), "secondary": (7.0, True), "secondary_link": (5.0, True), "primary": (8.0, True),
+         "primary_link": (5.0, True)}
+
+rng = random.Random(7)
+
+with open(os.path.join(ROOT, "blender", "nogales_data.json"), encoding="utf-8") as file:
+    DATA = json.load(file)
+
+
+def local(points):
+    return [(x - ORIGIN[0], y - ORIGIN[1]) for x, y in points]
+
+
+WAYS = [dict(way, points=local(way["points"])) for way in DATA["ways"]]
+BY_ID = {way["id"]: way for way in WAYS}
+OUTLINE = BY_ID[DATA["park"]]["points"]
+STREET_AT = local(STREET)
+
+
+def of(kind, type_, sport=None):
+    return [w for w in WAYS if w["kind"] == kind and w["type"] == type_ and (sport is None or w["sport"] == sport)]
+
+
+def edges(points):
+    return list(zip(points, points[1:]))
+
+
+def segment_distance(p, a, b):
+    ax, ay = b[0] - a[0], b[1] - a[1]
+    length = ax * ax + ay * ay
+    t = 0.0 if length == 0 else min(max(((p[0] - a[0]) * ax + (p[1] - a[1]) * ay) / length, 0.0), 1.0)
+    return math.hypot(p[0] - a[0] - ax * t, p[1] - a[1] - ay * t)
+
+
+def line_distance(p, points):
+    return min(segment_distance(p, a, b) for a, b in edges(points))
+
+
+def inside(p, points):
+    hit = False
+    for (ax, ay), (bx, by) in edges(points):
+        if (ay > p[1]) != (by > p[1]) and p[0] < ax + (p[1] - ay) / (by - ay) * (bx - ax):
+            hit = not hit
+    return hit
+
+
+def outside_distance(p, points):
+    return 0.0 if inside(p, points) else line_distance(p, points)
+
+
+class Rect:
+    def __init__(self, points):
+        area = None
+        for (ax, ay), (bx, by) in edges(points):
+            angle = math.atan2(by - ay, bx - ax)
+            local_points = [turned(x, y, -angle) for x, y in points]
+            xs, ys = [p[0] for p in local_points], [p[1] for p in local_points]
+            size = (max(xs) - min(xs), max(ys) - min(ys))
+            if area is None or size[0] * size[1] < area:
+                area = size[0] * size[1]
+                self.angle, self.size = angle, size
+                self.center = turned((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, angle)
+        if self.size[1] > self.size[0]:
+            self.angle += math.pi / 2
+            self.size = (self.size[1], self.size[0])
+        self.angle = (self.angle + math.pi / 2) % math.pi - math.pi / 2
+
+    def at(self, along, across):
+        x, y = turned(along, across, self.angle)
+        return self.center[0] + x, self.center[1] + y
+
+
+GYM = Rect(BY_ID[931891562]["points"])
+CENTRE = Rect(BY_ID[477968358]["points"])
+POOL = Rect(BY_ID[477968357]["points"])
+TRACK = BY_ID[612339249]
+TRACK_RECT = Rect(TRACK["points"])
+COURTS = [Rect(BY_ID[i]["points"]) for i in (477968359, 1573505334, 1573505333)]
+PITCHES = of("leisure", "pitch")
+
+
+def raw_height(x, y):
+    grid = DATA["elevation"]
+    heights, step, origin = grid["heights"], grid["step"], grid["origin"]
+    i = min(max((x + ORIGIN[0] - origin) / step, 0.0), len(heights) - 1.001)
+    j = min(max((y + ORIGIN[1] - origin) / step, 0.0), len(heights) - 1.001)
+    a, b = int(i), int(j)
+    u, v = i - a, j - b
+    top = heights[b][a] * (1 - u) + heights[b][a + 1] * u
+    low = heights[b + 1][a] * (1 - u) + heights[b + 1][a + 1] * u
+    return top * (1 - v) + low * v
+
+
+BASE_HEIGHT = raw_height(*GYM.center)
+
+
+def smooth_height(x, y):
+    around = [(dx, dy) for dx in (-16, 0, 16) for dy in (-16, 0, 16)]
+    return sum(raw_height(x + dx, y + dy) for dx, dy in around) / len(around) - BASE_HEIGHT
+
+
+def corners(rect, margin):
+    u, v = rect.size[0] / 2 + margin, rect.size[1] / 2 + margin
+    return [rect.at(a, b) for a, b in ((-u, -v), (u, -v), (u, v), (-u, v), (-u, -v))]
+
+
+def site(points, center):
+    samples = points[:-1] + [center] * 3
+    return points, center, sum(smooth_height(x, y) for x, y in samples) / len(samples)
+
+
+SITES = [site(corners(TRACK_RECT, 16.0), TRACK_RECT.center)]
+SITES += [site(w["points"], Rect(w["points"]).center) for w in PITCHES if w["sport"] == "soccer"]
+SITES += [site(corners(r, 5.0), r.center) for r in [*COURTS, CENTRE, POOL, GYM]]
+
+
+def height(x, y):
+    h = smooth_height(x, y)
+    for points, center, level in SITES:
+        if math.hypot(x - center[0], y - center[1]) > 150:
+            continue
+        h += (level - h) * (1.0 - maps.smoothstep(0.0, 14.0, outside_distance((x, y), points)))
+    return h
+
+
+def ground_color(p):
+    if line_distance(p, STREET_AT) < STREET_WIDTH / 2 + 3.0:
+        return (0.66, 0.64, 0.60)
+    if line_distance(p, TRACK["points"]) < 5.0:
+        return (0.68, 0.26, 0.17)
+    for way in PITCHES:
+        if inside(p, way["points"]):
+            return pitch_color(p, way)
+    for way in of("leisure", "playground"):
+        if inside(p, way["points"]):
+            return (0.72, 0.61, 0.38)
+    return None
+
+
+def pitch_color(p, way):
+    rect = Rect(way["points"])
+    along = turned(p[0] - rect.center[0], p[1] - rect.center[1], -rect.angle)[0]
+    if way["sport"] == "soccer":
+        return (0.24, 0.46, 0.16) if int(along // 9) % 2 else (0.30, 0.53, 0.20)
+    if way["sport"] == "baseball":
+        return (0.33, 0.48, 0.19) if math.dist(p, rect.center) < rect.size[0] * 0.33 else (0.62, 0.43, 0.26)
+    return (0.52, 0.50, 0.46)
+
+
+def color(x, y, z):
+    found = ground_color((x, y))
+    if found:
+        return found
+    patch = maps.fractal(x / 30.0, y / 30.0, 3, 41) * 0.5 + 0.5
+    wild = Vector((0.55, 0.45, 0.30)).lerp(Vector((0.42, 0.40, 0.22)), patch)
+    lawn = Vector((0.40, 0.45, 0.22)).lerp(Vector((0.58, 0.48, 0.32)), patch)
+    return tuple(lawn if inside((x, y), OUTLINE) else wild)
+
+
+WALL = material("wall plaster", (0.86, 0.78, 0.62))
+BRICK = material("wall brick", (0.62, 0.32, 0.22))
+TRIM = material("trim paint", (0.45, 0.10, 0.14))
+ROOF = material("roof corrugated", (0.45, 0.50, 0.55))
+CONCRETE = material("stand concrete", (0.66, 0.66, 0.62))
+SEAT = material("seat paint", (0.14, 0.33, 0.62))
+METAL = material("post metal", (0.90, 0.90, 0.88))
+FENCE = material("fence metal", (0.20, 0.30, 0.26))
+COURT = material("court paint", (0.62, 0.30, 0.22))
+LINE = material("line paint", (0.95, 0.95, 0.90))
+
+
+def frame(rect):
+    return Frame(rect.center, rect.angle, height(*rect.center))
+
+
+def along_street(distance):
+    for a, b in edges(STREET_AT):
+        length = math.dist(a, b)
+        if distance <= length:
+            d = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+            return (a[0] + d[0] * distance, a[1] + d[1] * distance), d
+        distance -= length
+    return None
+
+
+def gate_house(point, way_in):
+    side = (-way_in[1], way_in[0])
+    center = (point[0] + side[0] * 15.5 + way_in[0] * 3, point[1] + side[1] * 15.5 + way_in[1] * 3)
+    booth = Frame(center, math.atan2(side[1], side[0]), height(*center))
+    booth.slab(0, 0, (5.0, 5.0), 0.1, CONCRETE)
+    booth.shell((5.0, 5.0), 3.2, WALL, ([(2.5, 2.4, 1.1, 2.4)], [(2.5, 2.4, 1.1, 2.4)], [(2.5, 1.8, 0, 2.6)], [(2.5, 1.8, 0, 2.6)]))
+    booth.box(0, 0, (6.0, 6.0), 3.2, 3.5, TRIM, False)
+
+
+def arch():
+    point, way_in = along_street(math.dist(STREET_AT[0], STREET_AT[1]) + 30.0)
+    across = (way_in[1], -way_in[0])
+    angle = math.atan2(across[1], across[0])
+    floor = height(*point)
+    for sign in (-1, 1):
+        pillar = (point[0] + across[0] * sign * 11.5, point[1] + across[1] * sign * 11.5)
+        box(pillar, (2.0, 2.0), angle, floor - 1.0, floor + 9.2, TRIM)
+        box(pillar, (2.6, 2.6), angle, floor + 9.2, floor + 9.6, WALL)
+    box(point, (21.0, 0.8), angle, floor + 4.8, floor + 8.6, WALL, False)
+    for out, right in ((-1, across), (1, (-across[0], -across[1]))):
+        face = (way_in[0] * out * 0.5, way_in[1] * out * 0.5)
+        text("UNIDAD DEPORTIVA", point, right, face, floor + 6.8, 0.2, TRIM)
+        text("NOGALES SONORA", point, right, face, floor + 5.1, 0.2, TRIM)
+    gate_house(point, way_in)
+
+
+def street_side():
+    total = sum(math.dist(a, b) for a, b in edges(STREET_AT))
+    distance, count = 20.0, 0
+    while distance < total - 6.0:
+        point, d = along_street(distance)
+        sign = 1 if count % 2 else -1
+        spot = (point[0] - d[1] * sign * 7.2, point[1] + d[0] * sign * 7.2)
+        in_front_of_sign = math.dist(spot, GYM.at(0, GYM.size[1] / 2 + 10.0)) < 24.0
+        prop("lamp_post" if count % 3 == 0 or in_front_of_sign else "oak", spot, 0, 1.5)
+        distance, count = distance + 13.0, count + 1
+
+
+def prop(name, spot, turn=0.0, room=2.0):
+    x, y = spot
+    if not clear(x, y, room) or line_distance(spot, STREET_AT) < STREET_WIDTH / 2 + 1.5:
+        return
+    maps.prop(name, x, y, turn=turn)
+    block(spot, (2.4, 2.4))
+
+
+def court_lines(court, u):
+    for du, dv, size in ((0, -7.5, (28.0, 0.18)), (0, 7.5, (28.0, 0.18)), (-14, 0, (0.18, 15.0)),
+                         (14, 0, (0.18, 15.0)), (0, 0, (0.18, 15.0)), (-8.2, 0, (0.18, 4.9)), (8.2, 0, (0.18, 4.9)),
+                         (-11.1, -2.45, (5.8, 0.18)), (-11.1, 2.45, (5.8, 0.18)), (11.1, -2.45, (5.8, 0.18)), (11.1, 2.45, (5.8, 0.18))):
+        court.box(u + du, dv, size, 0.0, 0.09, LINE, False)
+
+
+def hoop(court, u, sign):
+    court.box(u + sign * 14.6, 0, (0.3, 0.3), 0.0, 3.4, METAL)
+    court.box(u + sign * 13.9, 0, (0.15, 1.9), 2.9, 4.0, LINE)
+    court.box(u + sign * 13.5, 0, (0.6, 0.6), 3.0, 3.1, TRIM, False)
+
+
+def outdoor_courts():
+    for rect in COURTS:
+        court = frame(rect)
+        court.slab(0, 0, (rect.size[0], rect.size[1]), 0.08, COURT)
+        court_lines(court, 0)
+        for sign in (-1, 1):
+            hoop(court, 0, sign)
+        court.steps(0, rect.size[1] / 2 - 4.0, 4, 20.0, CONCRETE, (0, 1))
+
+
+def grandstand():
+    track = frame(TRACK_RECT)
+    front = -(TRACK_RECT.size[1] / 2 + 7.0)
+    for u in (-27.0, 0.0, 27.0):
+        track.steps(u, front, 8, 24.0, CONCRETE, (0, -1))
+        for row in (2, 4, 6):
+            track.box(u, front - row * 0.9, (22.0, 0.3), 0.45 * (row + 1), 0.45 * (row + 1) + 0.12, SEAT, False)
+        for post in (-11.0, 11.0):
+            track.box(u + post, front - 7.4, (0.4, 0.4), 0.0, 8.0, METAL)
+    track.box(0, front - 5.0, (80.0, 7.0), 8.0, 8.3, ROOF, False)
+    for u in (-13.5, 13.5):
+        track.wall((u - 1.4, front - 9.0), (u + 1.4, front - 9.0), 3.6, BRICK)
+    for sign in (-1, 1):
+        track.stairs(sign * 43.5, front, 3.6, 3.0, CONCRETE, (0, -1))
+        track.box(sign * 41.0, front - 6.6, (3.0, 1.8), 3.3, 3.6, CONCRETE)
+
+
+def lanes():
+    points = TRACK["points"]
+    for a, b in edges(points):
+        length = math.dist(a, b)
+        angle = math.atan2(b[1] - a[1], b[0] - a[0])
+        for offset in (-3.6, -1.2, 1.2, 3.6):
+            middle = ((a[0] + b[0]) / 2 - math.sin(angle) * offset, (a[1] + b[1]) / 2 + math.cos(angle) * offset)
+            floor = height(*middle)
+            box(middle, (length + 0.1, 0.15), angle, floor - 0.4, floor + 0.06, LINE, False)
+
+
+def goals():
+    for way in of("leisure", "pitch", "soccer"):
+        rect = Rect(way["points"])
+        goal = Frame(rect.center, rect.angle, height(*rect.center))
+        for end in (-1, 1):
+            u = end * (rect.size[0] / 2 - 2.0)
+            for v in (-3.66, 3.66):
+                goal.box(u, v, (0.25, 0.25), -0.5, 2.44, METAL)
+            goal.box(u, 0, (0.25, 7.57), 2.44, 2.69, METAL)
+
+
+def home_plate(points):
+    ring_ = points[:-1]
+    best = None
+    for k, corner in enumerate(ring_):
+        a, b = Vector(ring_[k - 1]) - Vector(corner), Vector(ring_[(k + 1) % len(ring_)]) - Vector(corner)
+        score = (60 < math.degrees(a.angle(b)) < 120, a.length + b.length)
+        if best is None or score > best[0]:
+            best = (score, Vector(corner), a.normalized(), b.normalized())
+    return best[1:]
+
+
+def far_box(center, size, angle, low, top, paint):
+    if max(abs(center[0]), abs(center[1])) < SIDE / 2 - 5:
+        ground = height(*center)
+        box(center, size, angle, ground + low, ground + top, paint)
+
+
+def panels(a, b, tall, paint):
+    count = max(1, round(math.dist(a, b) / 6.0))
+    angle = math.atan2(b[1] - a[1], b[0] - a[0])
+    for k in range(count):
+        t = (k + 0.5) / count
+        middle = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        far_box(middle, (math.dist(a, b) / count, 0.3), angle, -0.8, tall, paint)
+
+
+def backstop(corner, first, second):
+    back = -(first + second).normalized()
+    side = Vector((-back.y, back.x))
+    middle = corner + back * 7.0
+    wings = [middle + side * sign * 5.0 for sign in (-1, 1)]
+    panels(wings[0], wings[1], 5.0, FENCE)
+    for wing, sign in zip(wings, (-1, 1)):
+        panels(wing, wing + side * sign * 4.0 - back * 4.0, 3.5, FENCE)
+
+
+def foul_line(corner, along, other, reach):
+    far_box(corner + along * 27.0, (0.9, 0.9), math.atan2(along.y, along.x), -0.3, 0.15, LINE)
+    far_box(corner + along * reach, (0.4, 0.4), 0.0, -0.5, 9.0, TRIM)
+    out = -(other - along * other.dot(along)).normalized()
+    angle = math.atan2(along.y, along.x)
+    bench = corner + along * 20.0 + out * 8.0
+    far_box(bench + out * 1.5, (12.0, 0.4), angle, -0.5, 2.4, BRICK)
+    far_box(bench, (12.0, 3.4), angle, 2.4, 2.7, ROOF)
+
+
+def diamonds():
+    for way in of("leisure", "pitch", "baseball"):
+        corner, first, second = home_plate(way["points"])
+        reach = Rect(way["points"]).size[0] * 0.7
+        backstop(corner, first, second)
+        foul_line(corner, first, second, reach)
+        foul_line(corner, second, first, reach)
+        for a, b in edges(way["points"]):
+            if (Vector(a) - corner).length > reach * 0.6 and (Vector(b) - corner).length > reach * 0.6:
+                panels(a, b, 2.4, FENCE)
+
+
+def fence_run(a, b):
+    length = math.dist(a, b)
+    angle = math.atan2(b[1] - a[1], b[0] - a[0])
+    count = max(1, round(length / 6.0))
+    for k in range(count):
+        t = (k + 0.5) / count
+        middle = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        if k % 6 == 5 or max(abs(middle[0]), abs(middle[1])) > SIDE / 2 - 3 or line_distance(middle, STREET_AT) < 12.0:
+            continue
+        ground = height(*middle)
+        box(middle, (length / count, 0.3), angle, ground - 0.8, ground + 2.2, FENCE)
+
+
+def neighbours():
+    for way in (w for w in WAYS if w["kind"] == "building"):
+        rect = Rect(way["points"])
+        x, y = rect.center
+        clear_of_street = min(line_distance(p, STREET_AT) for p in way["points"]) > 14.0
+        if max(abs(x), abs(y)) < SIDE / 2 - 8 and not inside(rect.center, OUTLINE) and clear_of_street:
+            floor = min(height(*p) for p in way["points"])
+            box(rect.center, rect.size, rect.angle, floor - 1.0, floor + 5.0, rng.choice((WALL, BRICK)))
+
+
+def open_ground(p):
+    if line_distance(p, TRACK["points"]) < 20.0:
+        return False
+    buildings = [corners(r, 4.0) for r in (GYM, CENTRE, POOL)]
+    if any(inside(p, points) for points in buildings + [w["points"] for w in PITCHES]):
+        return False
+    return all(line_distance(p, w["points"]) > 5.0 for w in WAYS if w["kind"] == "highway")
+
+
+def trees():
+    for _ in range(1500):
+        p = (rng.uniform(-SIDE / 2 + 4, SIDE / 2 - 4), rng.uniform(-SIDE / 2 + 4, SIDE / 2 - 4))
+        wood = any(inside(p, w["points"]) for w in of("natural", "wood"))
+        if (wood or rng.random() < (0.18 if inside(p, OUTLINE) else 0.06)) and open_ground(p):
+            prop(rng.choice(("oak", "pine", "pine_small", "bush")), p, rng.uniform(0, 360), 3.0)
+
+
+def cover():
+    kinds = ("sandbags", "crates", "barrier", "barrels", "container", "car")
+    total = sum(math.dist(a, b) for a, b in edges(STREET_AT))
+    distance, count = 45.0, 0
+    while distance < total - 10.0:
+        point, d = along_street(distance)
+        sign = 1 if count % 2 else -1
+        spot = (point[0] - d[1] * sign * 2.5, point[1] + d[0] * sign * 2.5)
+        if clear(*spot, 2.0):
+            maps.prop(("car", "car", "barrier")[count % 3], *spot, turn=90 * round(math.degrees(math.atan2(d[1], d[0])) / 90))
+            block(spot, (5.0, 5.0))
+        distance, count = distance + 19.0, count + 1
+    for k in range(260):
+        p = (rng.uniform(-PLAY_X + 8, PLAY_X - 8), rng.uniform(-PLAY_Y + 8, PLAY_Y - 8))
+        if inside(p, OUTLINE) and line_distance(p, TRACK["points"]) > 7.0:
+            prop(kinds[k % 4], p, 90 * rng.randrange(4), 7.0)
+
+
+def side_roads():
+    skip = {544233654, 1095196932}
+    for way in (w for w in WAYS if w["kind"] == "highway" and w["type"] in ROADS and w["id"] not in skip):
+        points = [p for p in way["points"] if max(abs(p[0]), abs(p[1])) < SIDE / 2 - 4]
+        if len(points) > 1:
+            yield (points, *ROADS[way["type"]])
+
+
+def paths():
+    drawn = [(STREET_AT, STREET_WIDTH, True), *side_roads()]
+    for points, width, _ in drawn[1:] + drawn[:1]:
+        maps.flatten_under(bpy.data.objects["terrain"], points, width, ease=3.0)
+    for points, width, paved in drawn:
+        maps.road(points, width, paved)
+
+
+def level_floors():
+    mesh = bpy.data.objects["terrain"].data
+    for rect in (GYM, CENTRE, POOL):
+        area, floor = corners(rect, 2.0), height(*rect.center)
+        for vertex in mesh.vertices:
+            if inside((vertex.co.x, vertex.co.y), area):
+                vertex.co.z = floor
+    mesh.update()
+
+
+def empty(name, kind, x, y, size=1.0, turn=0.0, lift=0.0, scale=(1, 1, 1), z=None):
+    obj = bpy.data.objects.new(name, None)
+    obj.empty_display_type = kind
+    obj.empty_display_size = size
+    obj.location = (x, y, (maps.ground_at(x, y) or 0.0) + lift if z is None else z)
+    obj.rotation_euler = (0, 0, math.radians(turn))
+    obj.scale = scale
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def facing(x, y, to_x, to_y):
+    return math.degrees(math.atan2(to_y - y, to_x - x)) - 90.0
+
+
+def ring(center, inner, outer, count):
+    for k in range(64):
+        radius = inner + (outer - inner) * (k // 16) / 3
+        x, y = center[0] + math.cos(math.tau * k / 16) * radius, center[1] + math.sin(math.tau * k / 16) * radius
+        if clear(x, y) and abs(x) < PLAY_X - 2 and abs(y) < PLAY_Y - 2:
+            yield x, y
+            count -= 1
+        if count == 0:
+            return
+
+
+def flag_places():
+    plaza = along_street(math.dist(STREET_AT[0], STREET_AT[1]) + 70.0)[0]
+    return (("A", plaza), ("B", COURTS[1].center), ("C", GYM.at(0, 0)), ("D", TRACK_RECT.center), ("E", CENTRE.at(0, 0)))
+
+
+def flags():
+    for name, (x, y) in flag_places():
+        flag = empty(f"flag {name}", "CIRCLE", x, y, size=9.0, z=height(x, y) + 0.2)
+        flag.rotation_euler = (math.pi / 2, 0, 0)
+        found = list(ring((x, y), 5.0, 14.0, 8))
+        assert len(found) >= 6, f"flag {name} has room for {len(found)} spawns"
+        for sx, sy in found:
+            empty(f"spawn {name}", "ARROWS", sx, sy, turn=facing(sx, sy, x, y), z=height(sx, sy) + 0.2)
+
+
+def bases():
+    entrance = along_street(math.dist(STREET_AT[0], STREET_AT[1]) + 12.0)[0]
+    far = (BY_ID[477968358]["points"][0][0] - 5.0, -88.0)
+    for team, center in (("blue", entrance), ("red", far)):
+        found = list(ring(center, 3.0, 16.0, 12))
+        assert len(found) >= 8, f"{team} base has room for {len(found)} spawns"
+        for x, y in found:
+            empty(f"spawn {team}", "ARROWS", x, y, turn=facing(x, y, *TRACK_RECT.center))
+
+
+def day():
+    scene = bpy.context.scene
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy = 4.0
+    sun.data.color = (1.0, 0.92, 0.80)
+    sun.rotation_euler = Vector((0, 0, 1)).rotation_difference(Vector((-0.45, -0.40, 0.70)).normalized()).to_euler()
+    scene.collection.objects.link(sun)
+    scene.world = scene.world or bpy.data.worlds.new("World")
+    scene.world.color = (0.45, 0.62, 0.84)
+    scene.shitshooter_fog_start = 420.0
+    scene.shitshooter_fog_end = 1100.0
+
+
+def save():
+    blend = os.path.join(ROOT, "blender", "nogales.blend")
+    maps.remember_placements(bpy.context.scene)
+    bpy.ops.wm.save_as_mainfile(filepath=blend)
+    bpy.ops.file.make_paths_relative()
+    ok, lines = maps.export(bpy.context, os.path.join(ROOT, "assets", "maps", f"{NAME}.json"))
+    print("\n".join(line for line in lines if "tube(s)" not in line))
+    bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
+    if not ok:
+        sys.exit(1)
+
+
+def rooms():
+    nogales_rooms.build({name: (frame(rect), rect.size) for name, rect in (("gym", GYM), ("centre", CENTRE), ("pool", POOL))})
+
+
+def main():
+    maps.register()
+    for obj in list(bpy.context.scene.objects):
+        bpy.data.objects.remove(obj)
+    maps.terrain_mesh(SIDE, height, color)
+    paths()
+    level_floors()
+    arch()
+    rooms()
+    outdoor_courts()
+    grandstand()
+    lanes()
+    goals()
+    diamonds()
+    for a, b in edges(OUTLINE):
+        fence_run(a, b)
+    neighbours()
+    street_side()
+    cover()
+    trees()
+    bpy.context.view_layer.update()
+    flags()
+    bases()
+    empty("hill", "SPHERE", *GYM.center, size=4.0)
+    for name, (x, y) in flag_places()[1:4]:
+        empty("armor", "PLAIN_AXES", x + 3.0, y + 3.0, size=0.5)
+    empty("play", "CUBE", 0.0, 0.0, lift=10.0, scale=(PLAY_X, PLAY_Y, 20.0))
+    day()
+    save()
+
+
+main()

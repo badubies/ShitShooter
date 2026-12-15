@@ -1,0 +1,39 @@
+# Architecture
+
+`PLAN.md` holds the plan of the game. This file holds what has no other place.
+
+## Map "Unidad Deportiva Nogales"
+
+Real place: Unidad Deportiva "Estrellas Nogalenses", Nogales, Sonora (OpenStreetMap way 477968352).
+Modes: conquest (flags A to E), king of the hill, free for all, team deathmatch, gun run.
+
+| File | What it is |
+| --- | --- |
+| `blender/nogales_geo.py` | Downloads OpenStreetMap features and elevation into `nogales_data.json`. Needs Pillow. |
+| `blender/nogales_data.json` | The downloaded data, in real metres from the park centre. |
+| `blender/nogales_map.py` | The layout: ground, street, entrance arch, courts, track, fences, spawns. Builds and exports. |
+| `blender/nogales_rooms.py` | Interiors: gym "Sangre Molina", sports centre, pool. |
+| `blender/nogales_kit.py` | Walls with openings, stairs, block letters. |
+| `assets/maps/Unidad Deportiva Nogales.json` / `.jpg` | The map and its lobby picture. |
+
+Rebuild:
+
+    python blender/nogales_geo.py
+    blender --background --factory-startup --python blender/nogales_map.py -- <repo root>
+
+Check with no window: `--bots-play 300 --map "Unidad Deportiva Nogales" --mode conquest`.
+`--map-tour` and `--map-picture` open a game window: ask first.
+
+Play it: copy the `.json` into `%LOCALAPPDATA%\ShitShooter\maps`, then
+`shitshooter.exe --host --bots 8 --map "Unidad Deportiva Nogales" --mode conquest`.
+
+Data: map data (c) OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles, from SRTM (about 30 m detail).
+Gym name: Heroica Nogales city notice and El Imparcial.
+
+Simplifications:
+
+- Scale is 1:1. The play area is 332 m by 368 m around the main street.
+- Fields, courts, track, streets and building footprints are from OpenStreetMap.
+- Assumed: the entrance is on the northeast road, and the street is the inner road of OpenStreetMap.
+- Invented for play: all interiors, the arch, its sign and colours, stands, goals, hoops, cover, trees.
+- The far fields have backstops, outfield fences, foul poles, dugouts and goals, but no detail.
