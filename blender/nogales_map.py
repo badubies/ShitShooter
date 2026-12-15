@@ -18,8 +18,8 @@ ORIGIN = (-65.0, 72.0)
 SIDE = 460.0
 PLAY_X, PLAY_Y = 166.0, 184.0
 STREET_WIDTH = 9.0
-STREET = [(100, 205), (83, 170), (43, 95), (30, 71), (25, 67), (19, 66), (-24, 76), (-48, 104), (-54, 118), (-69, 111),
-          (-99, 47), (-97, 32), (-98, 20), (-101, 12), (-100, 4), (-92, -1), (-86, -3)]
+STREET = [(62, 222), (42, 212), (19, 202), (-5, 195), (-23, 188), (-47, 174), (-68, 144), (-80, 106), (-92, 85),
+          (-108, 70), (-127, 39), (-133, 12), (-137, -10)]
 ROADS = {"footway": (2.4, False), "service": (3.5, True), "residential": (5.0, True), "unclassified": (5.0, True),
          "tertiary": (6.0, True), "secondary": (7.0, True), "secondary_link": (5.0, True), "primary": (8.0, True),
          "primary_link": (5.0, True)}
@@ -100,6 +100,13 @@ TRACK = BY_ID[612339249]
 TRACK_RECT = Rect(TRACK["points"])
 COURTS = [Rect(BY_ID[i]["points"]) for i in (477968359, 1573505334, 1573505333)]
 PITCHES = of("leisure", "pitch")
+GRIDIRON, TURF_PITCH = 477968356, 1573505332
+
+
+class LOT:
+    center = local([(-125, 34)])[0]
+    angle = math.radians(62.0)
+    size = (68.0, 30.0)
 
 
 def raw_height(x, y):
@@ -157,13 +164,16 @@ def ground_color(p):
     for way in of("leisure", "playground"):
         if inside(p, way["points"]):
             return (0.72, 0.61, 0.38)
+    du, dv = turned(p[0] - LOT.center[0], p[1] - LOT.center[1], -LOT.angle)
+    if abs(du) < LOT.size[0] / 2 and abs(dv) < LOT.size[1] / 2:
+        return (0.30, 0.30, 0.31)
     return None
 
 
 def pitch_color(p, way):
     rect = Rect(way["points"])
     along = turned(p[0] - rect.center[0], p[1] - rect.center[1], -rect.angle)[0]
-    if way["sport"] == "soccer":
+    if way["sport"] == "soccer" or way["id"] == TURF_PITCH:
         return (0.24, 0.46, 0.16) if int(along // 9) % 2 else (0.30, 0.53, 0.20)
     if way["sport"] == "baseball":
         return (0.33, 0.48, 0.19) if math.dist(p, rect.center) < rect.size[0] * 0.33 else (0.62, 0.43, 0.26)
@@ -190,6 +200,8 @@ METAL = material("post metal", (0.90, 0.90, 0.88))
 FENCE = material("fence metal", (0.20, 0.30, 0.26))
 COURT = material("court paint", (0.62, 0.30, 0.22))
 LINE = material("line paint", (0.95, 0.95, 0.90))
+TURF = material("turf paint", (0.22, 0.48, 0.30))
+YELLOW = material("post paint", (0.95, 0.80, 0.10))
 
 
 def frame(rect):
@@ -265,14 +277,69 @@ def hoop(court, u, sign):
     court.box(u + sign * 13.5, 0, (0.6, 0.6), 3.0, 3.1, TRIM, False)
 
 
+def tennis(rect):
+    court = Frame(rect.center, math.radians(62.0), height(*rect.center))
+    court.slab(0, 0, (31.0, 30.0), 0.08, COURT)
+    for v in (-7.5, 7.5):
+        court.slab(0, v, (23.8, 11.0), 0.12, TURF)
+        for du, dv, size in ((0, -5.5, (23.8, 0.15)), (0, 5.5, (23.8, 0.15)), (-11.9, 0, (0.15, 11.0)),
+                             (11.9, 0, (0.15, 11.0)), (-6.4, 0, (0.15, 11.0)), (6.4, 0, (0.15, 11.0)), (0, 0, (12.8, 0.15))):
+            court.box(du, v + dv, size, 0.0, 0.14, LINE, False)
+        court.box(0, v, (0.1, 12.0), 0.0, 1.0, FENCE)
+    for u in (-15.5, 15.5):
+        court.box(u, 0, (0.2, 30.0), -0.5, 3.0, FENCE)
+
+
 def outdoor_courts():
-    for rect in COURTS:
-        court = frame(rect)
-        court.slab(0, 0, (rect.size[0], rect.size[1]), 0.08, COURT)
-        court_lines(court, 0)
-        for sign in (-1, 1):
-            hoop(court, 0, sign)
-        court.steps(0, rect.size[1] / 2 - 4.0, 4, 20.0, CONCRETE, (0, 1))
+    tennis(COURTS[0])
+    tennis(COURTS[2])
+    court = frame(COURTS[1])
+    court.slab(0, 0, (COURTS[1].size[0], COURTS[1].size[1]), 0.08, CONCRETE)
+    court_lines(court, 0)
+    for sign in (-1, 1):
+        hoop(court, 0, sign)
+    court.steps(0, COURTS[1].size[1] / 2 - 4.0, 4, 20.0, CONCRETE, (0, 1))
+
+
+def parked_cars():
+    lot = Frame(LOT.center, LOT.angle, height(*LOT.center))
+    for u in range(-27, 28, 6):
+        for v in (-11.0, 11.0):
+            if rng.random() < 0.6:
+                prop("car", lot.at(u, v), 90 * round(math.degrees(LOT.angle + math.pi / 2) / 90), 1.0)
+
+
+def stadium():
+    way = BY_ID[477968353]
+    corner, first, second = home_plate(way["points"])
+    back = -(first + second).normalized()
+    middle = math.atan2(back.y, back.x)
+    floor = height(*corner)
+    for part in range(-7, 8):
+        angle = middle + math.radians(part * 10.0)
+        for row in range(6):
+            radius = 13.0 + row * 1.1
+            spot = (corner.x + math.cos(angle) * radius, corner.y + math.sin(angle) * radius)
+            box(spot, (1.15, radius * 0.19), angle, floor - 1.0, floor + 0.45 * (row + 1), CONCRETE)
+        outer = (corner.x + math.cos(angle) * 19.0, corner.y + math.sin(angle) * 19.0)
+        box(outer, (6.0, 3.7), angle, floor + 6.0, floor + 6.3, METAL, False)
+        if part % 2:
+            far = (corner.x + math.cos(angle) * 20.5, corner.y + math.sin(angle) * 20.5)
+            box(far, (0.4, 0.4), angle, floor - 0.5, floor + 6.0, METAL)
+
+
+def gridiron():
+    rect = Rect(BY_ID[477968356]["points"])
+    field = Frame(rect.center, rect.angle, height(*rect.center))
+    half = rect.size[0] / 2 - 6.0
+    for k in range(-5, 6):
+        field.box(k * half / 6.0, 0, (0.2, rect.size[1] - 14.0), -0.4, 0.06, LINE, False)
+    for sign in (-1, 1):
+        u = sign * half
+        field.box(u, 0, (0.35, 0.35), -0.5, 3.0, YELLOW)
+        field.box(u, 0, (0.25, 5.9), 3.0, 3.25, YELLOW, False)
+        for v in (-2.8, 2.8):
+            field.box(u, v, (0.2, 0.2), 3.25, 9.0, YELLOW, False)
 
 
 def grandstand():
@@ -304,14 +371,16 @@ def lanes():
 
 
 def goals():
-    for way in of("leisure", "pitch", "soccer"):
+    for way in of("leisure", "pitch", "soccer") + [BY_ID[TURF_PITCH]]:
+        if way["id"] == GRIDIRON:
+            continue
         rect = Rect(way["points"])
         goal = Frame(rect.center, rect.angle, height(*rect.center))
         for end in (-1, 1):
             u = end * (rect.size[0] / 2 - 2.0)
-            for v in (-3.66, 3.66):
+            for v in (-min(3.66, rect.size[1] / 8), min(3.66, rect.size[1] / 8)):
                 goal.box(u, v, (0.25, 0.25), -0.5, 2.44, METAL)
-            goal.box(u, 0, (0.25, 7.57), 2.44, 2.69, METAL)
+            goal.box(u, 0, (0.25, min(3.66, rect.size[1] / 8) * 2 + 0.25), 2.44, 2.69, METAL)
 
 
 def home_plate(points):
@@ -550,6 +619,9 @@ def main():
     lanes()
     goals()
     diamonds()
+    stadium()
+    gridiron()
+    parked_cars()
     for a, b in edges(OUTLINE):
         fence_run(a, b)
     neighbours()

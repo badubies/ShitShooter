@@ -2,12 +2,11 @@ import math
 
 import bpy
 
-from nogales_kit import Frame, material, text
+from nogales_kit import Frame, material, text, vault
 
 BRICK = material("wall brick", (0.62, 0.32, 0.22))
 WALL = material("wall plaster", (0.86, 0.78, 0.62))
 TRIM = material("trim paint", (0.45, 0.10, 0.14))
-ROOF = material("roof corrugated", (0.45, 0.50, 0.55))
 CONCRETE = material("stand concrete", (0.66, 0.66, 0.62))
 SEAT = material("seat paint", (0.14, 0.33, 0.62))
 WOOD = material("floor wood", (0.72, 0.52, 0.30))
@@ -15,6 +14,8 @@ LINE = material("line paint", (0.95, 0.95, 0.90))
 METAL = material("post metal", (0.90, 0.90, 0.88))
 LOCKER = material("locker metal", (0.20, 0.38, 0.34))
 WATER = material("water paint", (0.20, 0.52, 0.74))
+DOME = material("dome paint", (0.93, 0.94, 0.95))
+GYM_ROOF = material("gym roof corrugated", (0.36, 0.48, 0.55))
 MAT = material("mat paint", (0.16, 0.22, 0.45))
 
 
@@ -102,7 +103,7 @@ def gym(hall, size):
     hall.slab(0, 0, size, 0.1, WOOD)
     gym_walls(hall, size)
     gym_front(hall, size)
-    hall.box(0, 0, (size[0] + 1.2, size[1] + 1.2), 10.0, 10.4, ROOF, False)
+    hall.box(0, 0, (size[0] + 1.2, size[1] + 1.2), 10.0, 10.4, GYM_ROOF, False)
     for u in (-16.5, 0.5, 17.5):
         court(hall, u)
         lamp(hall, u, -7.0, 8.8, 5000.0)
@@ -138,11 +139,7 @@ def centre(hall, size):
         for sv in (-1, 1):
             centre_room(hall, su, sv)
             lamp(hall, su * 12.0, sv * 11.0, 4.3, 1500.0, 16.0)
-    hall.box(0, 0, (size[0] + 0.6, size[1] + 0.6), 5.0, 5.4, ROOF, False)
-    for a, b, holes in (((-u, -v), (u, -v), [(u + 13.0, 3.0, 5.4, 6.6)]), ((u, -v), (u, v), []), ((u, v), (-u, v), []), ((-u, v), (-u, -v), [])):
-        hall.wall(a, b, 6.4, TRIM, holes, 0.4, 5.4)
-    hall.stairs(4.0, -v - 1.5, 5.4, 2.4, CONCRETE, (1, 0))
-    hall.box(13.0, -v - 1.0, (3.4, 2.4), 5.0, 5.4, CONCRETE, False)
+    vault(hall, (size[0] + 1.0, size[1] + 1.0), 5.0, 7.0, DOME)
 
 
 def pool(deck, size):

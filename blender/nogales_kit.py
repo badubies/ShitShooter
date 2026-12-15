@@ -59,6 +59,28 @@ def block(center, size, angle=0.0):
     FOOTPRINTS.append((center, size[0] / 2, size[1] / 2, angle))
 
 
+def solid(corners, paint):
+    mesh = bpy.data.meshes.new("solid")
+    mesh.from_pydata(corners, [], BOX_FACES)
+    mesh.materials.append(paint)
+    obj = bpy.data.objects.new("solid", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def vault(frame, size, base, rise, paint, parts=10, thick=0.4):
+    half = size[1] / 2
+    for part in range(parts):
+        a, b = math.pi * part / parts, math.pi * (part + 1) / parts
+        low = [(-half * math.cos(a), base + rise * math.sin(a)), (-half * math.cos(b), base + rise * math.sin(b))]
+        ring = [(-size[0] / 2, 0), (size[0] / 2, 0), (size[0] / 2, 1), (-size[0] / 2, 1)]
+        solid([(*frame.at(u, low[n][0]), frame.floor + low[n][1] + lift) for lift in (0.0, thick) for u, n in ring], paint)
+        for u in (-size[0] / 2 + 0.3, size[0] / 2 - 0.3):
+            top = min(low[0][1], low[1][1])
+            if top - base > 0.2:
+                frame.box(u, (low[0][0] + low[1][0]) / 2, (0.4, abs(low[1][0] - low[0][0])), base, top, paint, False)
+
+
 def clear(x, y, room=1.2):
     for center, u, v, angle in FOOTPRINTS:
         dx, dy = turned(x - center[0], y - center[1], -angle)

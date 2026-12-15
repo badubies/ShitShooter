@@ -34,6 +34,8 @@ Simplifications:
 
 - Scale is 1:1. The play area is 332 m by 368 m around the main street.
 - Fields, courts, track, streets and building footprints are from OpenStreetMap.
-- Assumed: the entrance is on the northeast road, and the street is the inner road of OpenStreetMap.
+- The street is the drive seen in aerial imagery (Esri World Imagery, looked at, not copied): in from the north by the pool, down to the parking lot.
+- Open: where the public entrance is. No street-level picture was found.
+- From aerial imagery: the white domed hall, the curved baseball grandstand, the tennis courts, the parking lot, the American football field.
 - Invented for play: all interiors, the arch, its sign and colours, stands, goals, hoops, cover, trees.
 - The far fields have backstops, outfield fences, foul poles, dugouts and goals, but no detail.
