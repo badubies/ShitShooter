@@ -42,7 +42,7 @@ Gym name: Heroica Nogales city notice and El Imparcial.
 War zone:
 
 - The engine has no breakable or movable pieces. All cover is fixed. It has ziplines, fire light and smoke.
-- The build prints the share of open ground farther than 9 m from cover (2 % now).
+- The build prints the share of open ground farther than 9 m from cover (5 % now).
 - About 7,400 solids and 980 models. The frame rate on screen is not measured.
 - Buildings, playground and courts are placed from aerial imagery. The room plans and the sign words are assumed.
 - Pool hours and the municipal sports institute that runs the unit: infonogales.com.
@@ -65,3 +65,26 @@ Simplifications:
 - From aerial imagery: the white domed hall, the curved baseball grandstand, the tennis courts, the parking lot, the American football field.
 - Invented for play: all interiors, stands, goals, hoops, cover, trees.
 - The far fields have backstops, outfield fences, foul poles, dugouts and goals, but no detail.
+
+Landmarks:
+
+- Entrance: the "Estrellas Nogalenses" pergola sign, gabion wall, runner statue and white arched gatehouse.
+- The elevated freeway (Blvr. Luis Donaldo Colosio) with its car park, Olympic rings and mural walkway.
+- Gimnasio Sangre Molina, the sports centre, the domed Gimnasio Municipal and the pool, all enterable.
+- Athletics track and grandstand, American football field, baseball and softball fields, tennis, volleyball and basketball courts.
+- Kiosk "Cafeteria El Cubano", ERA Coffee, the restroom block, the playground and the unfinished concrete frame.
+
+War damage: a downed helicopter burns on the main football field. Craters, barricades, burnt cars,
+sandbags and broken walls give cover.
+
+Spawns and flags:
+
+- Blue spawns just inside the entrance. Red spawns on the main baseball field.
+- Conquest flags A and B are on the entrance drive, C at the gym, D at the parking lot, E at the south end.
+
+Open points:
+
+- The frame rate on screen is not measured.
+- Size: 7,296 solids, 914 models, 31 roads, 8,241 objects, 460 m ground square.
+- Bots got stuck 7 times in a 600 s windowless match (110 kills, 2 matches). The places are scattered.
+- The houses across Av. Tecnológico are not built.

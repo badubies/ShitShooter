@@ -5,6 +5,7 @@ import random
 import sys
 
 import bpy
+import zstandard
 from mathutils import Vector
 
 ROOT = sys.argv[sys.argv.index("--") + 1]
@@ -836,6 +837,16 @@ def check_bounds():
     assert not bad, f"{len(bad)} objects stand outside the ground"
 
 
+def hide_user_folder(path):
+    with open(path, "rb") as source:
+        data = zstandard.ZstdDecompressor().stream_reader(source, read_across_frames=True).read()
+    home = os.path.expanduser("~")
+    user = os.path.basename(home)
+    data = data.replace(home.encode(), (home[: -len(user)] + "_" * len(user)).encode())
+    with open(path, "wb") as target:
+        target.write(zstandard.ZstdCompressor(level=19).compress(data))
+
+
 def save():
     check_bounds()
     blend = os.path.join(ROOT, "blender", "nogales.blend")
@@ -845,6 +856,7 @@ def save():
     ok, lines = maps.export(bpy.context, os.path.join(ROOT, "assets", "maps", f"{NAME}.json"))
     print("\n".join(line for line in lines if "tube(s)" not in line))
     bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
+    hide_user_folder(blend)
     if not ok:
         sys.exit(1)
 
