@@ -160,18 +160,11 @@ def height(x, y):
     return h
 
 
-def ground_color(p):
-    if line_distance(p, STREET_AT) < STREET_WIDTH / 2 + 3.0:
-        return (0.66, 0.64, 0.60)
+def earth_color(p):
     if math.dist(p, local([(-2, 148)])[0]) < 34.0 or math.dist(p, ENTRANCE_AT) < 24.0:
         return (0.66, 0.55, 0.40)
     if math.dist(p, local([(152, 72)])[0]) < 46.0 or math.dist(p, local([(128, 140)])[0]) < 26.0:
         return (0.66, 0.30, 0.18)
-    if line_distance(p, TRACK["points"]) < 5.0:
-        return (0.68, 0.26, 0.17)
-    for way in PITCHES:
-        if inside(p, way["points"]):
-            return pitch_color(p, way)
     for way in of("leisure", "playground"):
         if inside(p, way["points"]):
             return (0.72, 0.61, 0.38)
@@ -179,6 +172,17 @@ def ground_color(p):
     if abs(du) < LOT.size[0] / 2 and abs(dv) < LOT.size[1] / 2:
         return (0.30, 0.30, 0.31)
     return None
+
+
+def ground_color(p):
+    if line_distance(p, STREET_AT) < STREET_WIDTH / 2 + 3.0:
+        return (0.66, 0.64, 0.60)
+    if line_distance(p, TRACK["points"]) < 5.0:
+        return (0.68, 0.26, 0.17)
+    for way in PITCHES:
+        if inside(p, way["points"]):
+            return pitch_color(p, way)
+    return earth_color(p)
 
 
 def pitch_color(p, way):
